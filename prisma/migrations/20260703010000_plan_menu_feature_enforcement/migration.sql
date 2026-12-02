@@ -1,0 +1,2 @@
+ALTER TABLE "SubscriptionPlan"
+ADD COLUMN IF NOT EXISTS "allowMenuManagement" BOOLEAN NOT NULL DEFAULT true;

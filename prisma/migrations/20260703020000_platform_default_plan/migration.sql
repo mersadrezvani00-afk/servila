@@ -1,0 +1,3 @@
+ALTER TABLE "PlatformSetting"
+ADD COLUMN IF NOT EXISTS "defaultPlanId" TEXT,
+ADD COLUMN IF NOT EXISTS "defaultPlanSlug" TEXT;

@@ -1,0 +1,101 @@
+# میزینو
+
+A Next.js App Router foundation for a multi-tenant restaurant menu SaaS.
+
+## Stack
+
+- Next.js App Router, React, and TypeScript
+- Tailwind CSS v4 and shadcn/ui-compatible components
+- Prisma and PostgreSQL
+- Redis Pub/Sub for cross-instance realtime events
+- Auth.js credentials authentication
+- Global super-admin role plus restaurant-scoped owner, staff, and kitchen staff roles
+
+## Tenant model
+
+`Restaurant` is the tenant boundary. Users gain tenant access through `RestaurantUser`, which assigns
+`RESTAURANT_OWNER`, `STAFF`, or `KITCHEN_STAFF`. `SUPER_ADMIN` is a global `User.role` and is checked
+separately from tenant roles. Every tenant-owned record carries `restaurantId`; use
+`requireRestaurantAccess()` or a stricter role guard before every tenant-scoped read or mutation.
+
+## Routes
+
+| Route | Purpose |
+| --- | --- |
+| `/` | Marketing page |
+| `/sign-in` and `/register` | Authentication |
+| `/dashboard` | Role-aware direct dashboard redirect |
+| `/dashboard/[restaurantSlug]` | Tenant-scoped dashboard |
+| `/kitchen/[restaurantSlug]` | Tenant-scoped operational KDS |
+| `/app` | Optional shortcut to the separate app configured in `STAFF_APP_URL` |
+| `/api/staff-app/v1/*` | JSON API for the independent manager/waiter app |
+| `/m/[restaurantSlug]/[menuSlug]` | Public QR menu |
+
+## Local setup
+
+The independent frontend lives in `apps/staff-app` and runs on port 5174. Its Android APK
+bundles that frontend; iOS uses its own PWA. Both use this backend's accounts and database via
+the authenticated JSON API. Android builds, iOS PWA installation and local testing are documented in
+[STAFF-APP.md](./STAFF-APP.md).
+
+1. On a new checkout, copy `.env.example` to `.env` and generate the passwords and secrets.
+2. Run `docker compose up -d --wait` to start PostgreSQL on port 5547 and Redis on port 6397.
+3. Install packages with `npm ci` and `npm run app:install`.
+4. Run `npm run db:generate` and `npx prisma migrate deploy`.
+5. On a fresh database, `npm run db:seed` creates the configured admin and an empty demo restaurant. The seed deletes existing restaurants, plans and users.
+6. Run `npm run dev` for the web app and `npm run app:dev` in another terminal for the staff app.
+
+The web app is at `http://127.0.0.1:3101` and the staff app is at `http://127.0.0.1:5174`.
+
+`REDIS_URL` is required for scalable multi-instance realtime delivery. Without it, development uses
+an in-process event bus with no database polling; that fallback only works within one app instance.
+
+## Project structure
+
+```text
+prisma/
+  schema.prisma        Database and tenant model
+  seed.ts              Demo restaurant and menu
+src/
+  app/
+    (auth)/            Sign-in, registration, server actions
+    api/auth/          Auth.js handlers
+    dashboard/         Protected tenant management
+    m/                 Public restaurant menus
+  components/
+    auth/              Authentication UI
+    ui/                shadcn/ui primitives
+  lib/
+    auth/              Auth validation
+    prisma.ts          Prisma singleton
+    tenant.ts          Tenant access guards
+```
+# Zarinpal payments
+
+The unified payment layer supports public order payments and restaurant
+subscription payments through Zarinpal.
+
+Required environment variables:
+
+```env
+PAYMENT_PROVIDER="zarinpal"
+PAYMENT_CALLBACK_URL="https://your-domain.example/api/payments/webhook"
+ZARINPAL_MERCHANT_ID="your-merchant-id"
+ZARINPAL_MODE="sandbox"
+PAYMENT_SETTINGS_ENCRYPTION_KEY="use-a-long-random-secret"
+```
+
+The callback URL configured in Zarinpal must resolve to
+`/api/payments/webhook`. Order and subscription amounts are always loaded from
+the database; client-provided amounts are ignored. TOMAN values are converted
+to IRR before calling Zarinpal.
+
+Super administrators can manage the platform gateway and restaurant-specific
+fallback settings at `/admin/settings/payment`. Stored credentials are
+encrypted with `PAYMENT_SETTINGS_ENCRYPTION_KEY`, with `AUTH_SECRET` retained
+as a backward-compatible fallback.
+
+`ZARINPAL_MODE` accepts `sandbox` or `production`. The database value selected
+at `/admin/settings/payment` takes precedence. When no value is stored,
+development defaults to sandbox and production builds default to the live
+gateway.

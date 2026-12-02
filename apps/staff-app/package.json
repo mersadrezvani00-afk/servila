@@ -1,0 +1,34 @@
+{
+  "name": "mizino-companion",
+  "version": "0.3.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build && node scripts/generate-pwa.mjs",
+    "build:local": "tsc --noEmit && vite build --mode localdev && node scripts/generate-pwa.mjs",
+    "build:pwa": "tsc --noEmit && vite build --outDir dist-pwa && node scripts/generate-pwa.mjs dist-pwa",
+    "preview": "vite preview --host 127.0.0.1 --port 5174 --strictPort",
+    "android:sync": "npm run build && cap sync android",
+    "android:sync:local": "npm run build:local && cap sync android",
+    "typecheck": "tsc --noEmit",
+    "test": "node --import tsx --test src/lib/*.test.ts"
+  },
+  "dependencies": {
+    "@capacitor/android": "8.5.3",
+    "@capacitor/core": "8.5.3",
+    "lucide-react": "^0.511.0",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "8.5.3",
+    "@types/node": "^22.15.21",
+    "@types/react": "^19.1.5",
+    "@types/react-dom": "^19.1.5",
+    "@vitejs/plugin-react": "6.1.2",
+    "tsx": "^4.19.4",
+    "typescript": "^5.8.3",
+    "vite": "8.3.4"
+  }
+}

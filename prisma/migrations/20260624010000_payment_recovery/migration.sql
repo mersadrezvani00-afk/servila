@@ -1,0 +1,7 @@
+ALTER TYPE "PaymentStatus" ADD VALUE IF NOT EXISTS 'EXPIRED';
+
+ALTER TABLE "Payment"
+ADD COLUMN IF NOT EXISTS "traceId" TEXT;
+
+CREATE INDEX IF NOT EXISTS "Payment_traceId_idx"
+ON "Payment"("traceId");

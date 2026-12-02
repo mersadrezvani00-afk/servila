@@ -1,0 +1,112 @@
+import type { Prisma, PrismaClient } from "@prisma/client";
+
+type PrismaTransaction = Omit<
+  PrismaClient,
+  "$connect" | "$disconnect" | "$on" | "$transaction" | "$use" | "$extends"
+>;
+
+type PlanForDefaultSubscription = {
+  id: string;
+  interval: "MONTHLY" | "YEARLY";
+  slug: string;
+};
+
+function periodEnd(start: Date, interval: PlanForDefaultSubscription["interval"]) {
+  const end = new Date(start);
+  if (interval === "YEARLY") {
+    end.setFullYear(end.getFullYear() + 1);
+  } else {
+    end.setMonth(end.getMonth() + 1);
+  }
+  return end;
+}
+
+export async function resolveDefaultSubscriptionPlan(
+  prismaClient: PrismaClient | PrismaTransaction,
+) {
+  const settings = await prismaClient.platformSetting.findUnique({
+    where: { key: "platform" },
+    select: {
+      defaultPlanId: true,
+      defaultPlanSlug: true,
+    },
+  });
+
+  const configuredPlan = settings?.defaultPlanId
+    ? await prismaClient.subscriptionPlan.findFirst({
+        where: {
+          id: settings.defaultPlanId,
+          isActive: true,
+        },
+        select: {
+          id: true,
+          interval: true,
+          slug: true,
+        },
+      })
+    : null;
+
+  if (configuredPlan) return configuredPlan;
+
+  const configuredSlug = settings?.defaultPlanSlug?.trim();
+  const slug = configuredSlug || "starter";
+  const fallbackPlan = await prismaClient.subscriptionPlan.findFirst({
+    where: {
+      slug,
+      isActive: true,
+    },
+    select: {
+      id: true,
+      interval: true,
+      slug: true,
+    },
+  });
+
+  if (fallbackPlan) return fallbackPlan;
+
+  if (slug !== "starter") {
+    const starterPlan = await prismaClient.subscriptionPlan.findFirst({
+      where: {
+        slug: "starter",
+        isActive: true,
+      },
+      select: {
+        id: true,
+        interval: true,
+        slug: true,
+      },
+    });
+    if (starterPlan) return starterPlan;
+  }
+
+  throw new Error("Default subscription plan is not configured.");
+}
+
+export async function createDefaultRestaurantSubscription(
+  prismaClient: PrismaClient | PrismaTransaction,
+  restaurantId: string,
+) {
+  const plan = await resolveDefaultSubscriptionPlan(prismaClient);
+  const now = new Date();
+
+  return prismaClient.subscription.create({
+    data: {
+      currentPeriodEnd: periodEnd(now, plan.interval),
+      currentPeriodStart: now,
+      planId: plan.id,
+      restaurantId,
+      status: "ACTIVE",
+    },
+    select: {
+      id: true,
+      planId: true,
+    },
+  });
+}
+
+export function defaultPlanPayload(plan: Pick<PlanForDefaultSubscription, "id" | "slug"> | null) {
+  return {
+    defaultPlanId: plan?.id ?? null,
+    defaultPlanSlug: plan?.slug ?? null,
+  } satisfies Pick<Prisma.PlatformSettingUncheckedUpdateInput, "defaultPlanId" | "defaultPlanSlug">;
+}

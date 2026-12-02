@@ -1,0 +1,589 @@
+@import "tailwindcss";
+
+@font-face {
+  font-family: "IRANSansX";
+  src:
+    url("/fonts/iransans-admin/woff2/IRANSansX-Regular.woff2") format("woff2"),
+    url("/fonts/iransans-admin/woff/IRANSansX-Regular.woff") format("woff");
+  font-display: swap;
+  font-style: normal;
+  font-weight: 400;
+}
+
+@font-face {
+  font-family: "IRANSansX";
+  src:
+    url("/fonts/iransans-admin/woff2/IRANSansX-Medium.woff2") format("woff2"),
+    url("/fonts/iransans-admin/woff/IRANSansX-Medium.woff") format("woff");
+  font-display: swap;
+  font-style: normal;
+  font-weight: 500;
+}
+
+@font-face {
+  font-family: "IRANSansX";
+  src:
+    url("/fonts/iransans-admin/woff2/IRANSansX-DemiBold.woff2") format("woff2"),
+    url("/fonts/iransans-admin/woff/IRANSansX-DemiBold.woff") format("woff");
+  font-display: swap;
+  font-style: normal;
+  font-weight: 600;
+}
+
+@font-face {
+  font-family: "IRANSansX";
+  src:
+    url("/fonts/iransans-admin/woff2/IRANSansX-Bold.woff2") format("woff2"),
+    url("/fonts/iransans-admin/woff/IRANSansX-Bold.woff") format("woff");
+  font-display: swap;
+  font-style: normal;
+  font-weight: 700;
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --font-sans: system-ui, sans-serif;
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+}
+
+:root {
+  --radius: 0.75rem;
+  --background: oklch(0.985 0.004 80);
+  --foreground: oklch(0.22 0.015 55);
+  --card: oklch(1 0 0);
+  --card-foreground: oklch(0.22 0.015 55);
+  --primary: #e75c00;
+  --primary-foreground: #ffffff;
+  --secondary: oklch(0.95 0.012 80);
+  --secondary-foreground: oklch(0.28 0.02 55);
+  --muted: oklch(0.95 0.008 80);
+  --muted-foreground: oklch(0.52 0.02 55);
+  --accent: #fff2e8;
+  --accent-foreground: #9a3d00;
+  --destructive: oklch(0.58 0.22 27);
+  --border: oklch(0.9 0.012 80);
+  --input: oklch(0.9 0.012 80);
+  --ring: #e75c00;
+}
+
+* {
+  border-color: var(--border);
+}
+
+body {
+  background: var(--background);
+  color: var(--foreground);
+  direction: rtl;
+  text-align: right;
+}
+
+::selection {
+  background: rgb(231 92 0 / 0.2);
+  color: var(--foreground);
+}
+
+html {
+  scroll-behavior: smooth;
+}
+
+.landing-scope {
+  font-family: "IRANSansX", system-ui, sans-serif;
+}
+
+.landing-scope [data-slot="button"] {
+  transition:
+    transform 180ms ease,
+    background-color 180ms ease,
+    border-color 180ms ease,
+    box-shadow 180ms ease;
+}
+
+.landing-scope [data-slot="button"]:hover {
+  transform: translateY(-1px);
+}
+
+@keyframes landing-float {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+
+  50% {
+    transform: translateY(-8px);
+  }
+}
+
+.landing-float {
+  animation: landing-float 5s ease-in-out infinite;
+}
+
+@keyframes auth-card-enter {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes auth-float {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0);
+  }
+
+  50% {
+    transform: translate3d(0, -9px, 0);
+  }
+}
+
+@keyframes auth-shake {
+  0%,
+  100% {
+    transform: translateX(0);
+  }
+
+  30% {
+    transform: translateX(3px);
+  }
+
+  70% {
+    transform: translateX(-3px);
+  }
+}
+
+.auth-scope {
+  font-family: "IRANSansX", system-ui, sans-serif;
+}
+
+.auth-card-enter {
+  animation: auth-card-enter 420ms ease-out both;
+}
+
+.auth-float-slow {
+  animation: auth-float 6s ease-in-out infinite;
+}
+
+.auth-float-medium {
+  animation: auth-float 5s ease-in-out 600ms infinite;
+}
+
+.auth-float-fast {
+  animation: auth-float 4.5s ease-in-out 300ms infinite;
+}
+
+.auth-error-shake {
+  animation: auth-shake 260ms ease-in-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+
+  .landing-scope *,
+  .landing-scope *::before,
+  .landing-scope *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    scroll-behavior: auto !important;
+    transition-duration: 0.01ms !important;
+  }
+
+  .auth-scope *,
+  .auth-scope *::before,
+  .auth-scope *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+.persian-date-picker {
+  --date-bg: var(--card);
+  --date-text: var(--foreground);
+  --date-muted: var(--muted-foreground);
+  --date-border: var(--border);
+  --date-accent: var(--primary);
+  --date-on-accent: var(--primary-foreground);
+  --date-radius: var(--radius);
+}
+
+.persian-date-picker[data-theme="menu"] {
+  --date-bg: var(--menu-surface);
+  --date-text: var(--menu-text);
+  --date-muted: var(--menu-muted);
+  --date-border: var(--menu-border);
+  --date-accent: var(--menu-accent);
+  --date-on-accent: var(--menu-bg);
+  --date-radius: var(--menu-radius);
+}
+
+.persian-date-field {
+  display: flex;
+  align-items: center;
+  gap: .25rem;
+  min-height: 3rem;
+  width: 100%;
+  padding-inline: .75rem .25rem;
+  border: 1px solid var(--date-border);
+  border-radius: var(--date-radius);
+  background: var(--date-bg);
+  color: var(--date-text);
+  transition: border-color 160ms, box-shadow 160ms;
+}
+
+.persian-date-field:focus-within {
+  border-color: var(--date-accent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--date-accent) 18%, transparent);
+}
+
+.persian-date-field > input {
+  width: 100%;
+  min-width: 0;
+  min-height: 2.75rem;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  outline: none;
+}
+
+.persian-date-field > input::placeholder { color: var(--date-muted); text-align: right; }
+.persian-date-readonly { opacity: .8; }
+.persian-date-error { color: var(--destructive); }
+.persian-date-picker:has(input:disabled) { opacity: .6; }
+
+.persian-date-icon {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  min-width: 2.75rem;
+  min-height: 2.75rem;
+  border-radius: calc(var(--date-radius) * .7);
+  color: var(--date-muted);
+  cursor: pointer;
+}
+
+.persian-date-dialog {
+  position: fixed;
+  right: auto;
+  bottom: auto;
+  width: min(360px, calc(100vw - 16px));
+  max-width: calc(100vw - 16px);
+  max-height: calc(100dvh - 16px);
+  overflow: auto;
+  padding: 1rem;
+  border: 1px solid var(--date-border);
+  border-radius: max(var(--date-radius), 1rem);
+  background: var(--date-bg);
+  color: var(--date-text);
+  box-shadow: 0 20px 70px color-mix(in srgb, var(--date-text) 18%, transparent);
+  font: inherit;
+}
+
+.persian-date-dialog::backdrop { background: color-mix(in srgb, var(--foreground) 15%, transparent); backdrop-filter: blur(2px); }
+.persian-date-heading { display: flex; justify-content: space-between; align-items: center; padding-bottom: .75rem; border-bottom: 1px solid var(--date-border); }
+.persian-date-navigation { display: flex; gap: .375rem; align-items: center; padding-block: .75rem; }
+.persian-date-navigation select { min-width: 0; min-height: 2.75rem; flex: 1; border: 1px solid var(--date-border); border-radius: calc(var(--date-radius) * .7); padding-inline: .375rem; background: var(--date-bg); color: var(--date-text); font: inherit; font-size: .875rem; }
+.persian-date-grid { width: 100%; table-layout: fixed; border-collapse: collapse; }
+.persian-date-grid th { height: 2rem; color: var(--date-muted); font-size: .75rem; font-weight: 500; }
+.persian-date-grid abbr { text-decoration: none; }
+.persian-date-grid td { padding: 1px; text-align: center; }
+.persian-date-day { min-height: 2.75rem; width: 100%; border: 1px solid transparent; border-radius: calc(var(--date-radius) * .7); font-size: .875rem; cursor: pointer; }
+.persian-date-outside { color: var(--date-muted); opacity: .6; }
+.persian-date-today { border-color: var(--date-accent); font-weight: 700; }
+.persian-date-selected { background: var(--date-accent); color: var(--date-on-accent); opacity: 1; font-weight: 700; }
+.persian-date-day:disabled, .persian-date-dialog button:disabled { opacity: .3; cursor: not-allowed; }
+.persian-date-dialog button:focus-visible, .persian-date-dialog select:focus-visible, .persian-date-icon:focus-visible { outline: 2px solid var(--date-accent); outline-offset: 2px; }
+.persian-date-footer { display: flex; align-items: center; justify-content: space-between; gap: .5rem; margin-top: .75rem; padding-top: .75rem; border-top: 1px solid var(--date-border); }
+.persian-date-footer button { min-height: 2.75rem; padding-inline: .75rem; color: var(--date-accent); border-radius: calc(var(--date-radius) * .7); font-size: .875rem; font-weight: 600; cursor: pointer; }
+@media (hover: hover) { .persian-date-day:not(:disabled):not(.persian-date-selected):hover, .persian-date-icon:not(:disabled):hover, .persian-date-footer button:not(:disabled):hover { background: color-mix(in srgb, var(--date-accent) 10%, transparent); } }
+
+input,
+textarea,
+select {
+  text-align: right;
+}
+
+input[type="email"],
+input[type="url"],
+input[type="password"],
+input[type="date"],
+input[type="number"],
+[dir="ltr"] {
+  direction: ltr;
+  text-align: left;
+}
+
+[dir="rtl"] .text-left {
+  text-align: right;
+}
+
+.internal-panel-scope {
+  --font-sans: "IRANSansX", system-ui, sans-serif;
+  --background: #f4f2ef;
+  --foreground: #181716;
+  --card: #ffffff;
+  --card-foreground: #181716;
+  --primary: #e75c00;
+  --primary-foreground: #ffffff;
+  --secondary: #efebe6;
+  --secondary-foreground: #24211f;
+  --muted: #efebe6;
+  --muted-foreground: #7b746d;
+  --accent: #fff2e8;
+  --accent-foreground: #9a3d00;
+  --border: #e6ded6;
+  --input: #e3dbd2;
+  --ring: #e75c00;
+  direction: rtl;
+  font-family: "IRANSansX", system-ui, sans-serif;
+  text-align: right;
+}
+
+.internal-panel-scope,
+.internal-panel-scope button,
+.internal-panel-scope input,
+.internal-panel-scope textarea,
+.internal-panel-scope select {
+  font-family: "IRANSansX", system-ui, sans-serif;
+}
+
+.internal-panel-scope input,
+.internal-panel-scope textarea,
+.internal-panel-scope select {
+  text-align: right;
+}
+
+.internal-panel-scope input[type="email"],
+.internal-panel-scope input[type="url"],
+.internal-panel-scope input[type="password"],
+.internal-panel-scope input[type="date"],
+.internal-panel-scope input[type="number"],
+.internal-panel-scope [dir="ltr"] {
+  direction: ltr;
+  text-align: left;
+}
+
+.internal-panel-scope [data-slot="button"] {
+  box-shadow: none;
+}
+
+.internal-panel-scope [data-slot="button"]:hover {
+  transform: none;
+}
+
+.internal-panel-scope .bg-card {
+  box-shadow: 0 8px 28px rgb(24 23 22 / 0.045);
+  transition: box-shadow 180ms ease, border-color 180ms ease;
+}
+
+.internal-panel-scope .bg-card:hover {
+  box-shadow: 0 10px 32px rgb(24 23 22 / 0.065);
+}
+
+.internal-panel-scope .rounded-xl,
+.internal-panel-scope .rounded-2xl,
+.internal-panel-scope .rounded-3xl {
+  border-radius: var(--radius);
+}
+
+.internal-panel-scope table {
+  border-collapse: separate;
+  border-spacing: 0;
+}
+
+.internal-panel-scope tbody tr {
+  transition: background-color 160ms ease, transform 160ms ease;
+}
+
+.internal-panel-scope tbody tr:hover {
+  background-color: rgb(231 92 0 / 0.045);
+}
+
+.internal-panel-scope input,
+.internal-panel-scope textarea,
+.internal-panel-scope select {
+  border-radius: calc(var(--radius) - 2px);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.65);
+}
+
+.internal-panel-scope input:focus,
+.internal-panel-scope textarea:focus,
+.internal-panel-scope select:focus {
+  border-color: var(--primary);
+  outline: 2px solid rgb(231 92 0 / 0.16);
+  outline-offset: 1px;
+}
+
+.restaurant-dashboard-scope [data-slot="card"] {
+  border-radius: 1rem;
+  border-color: rgb(24 23 22 / 0.08);
+  box-shadow: 0 8px 24px rgb(24 23 22 / 0.045);
+}
+
+.restaurant-dashboard-scope [data-slot="card"]:hover {
+  box-shadow: 0 10px 30px rgb(24 23 22 / 0.065);
+}
+
+.restaurant-dashboard-scope [data-slot="card-header"] {
+  padding: 1.25rem;
+}
+
+.restaurant-dashboard-scope [data-slot="card-content"] {
+  padding-right: 1.25rem;
+  padding-bottom: 1.25rem;
+  padding-left: 1.25rem;
+}
+
+.restaurant-dashboard-scope [data-slot="card-title"] {
+  font-size: 1rem;
+  line-height: 1.5rem;
+}
+
+.restaurant-dashboard-scope [data-slot="button"] {
+  border-radius: 0.625rem;
+  box-shadow: none;
+  transition:
+    background-color 160ms ease,
+    border-color 160ms ease,
+    color 160ms ease,
+    box-shadow 160ms ease;
+}
+
+.restaurant-dashboard-scope [data-slot="button"]:hover {
+  transform: none;
+}
+
+.restaurant-dashboard-content > div {
+  row-gap: 2rem;
+}
+
+.restaurant-dashboard-scope .rounded-xl {
+  border-radius: 0.75rem;
+}
+
+.restaurant-dashboard-scope .rounded-2xl,
+.restaurant-dashboard-scope .rounded-3xl {
+  border-radius: 1rem;
+}
+
+.restaurant-dashboard-scope input,
+.restaurant-dashboard-scope textarea,
+.restaurant-dashboard-scope select {
+  border-radius: 0.625rem;
+}
+
+.admin-panel-scope [data-slot="card"] {
+  border-radius: 0.75rem;
+  border-color: rgb(23 23 23 / 0.06);
+  box-shadow: 0 8px 28px rgb(23 23 23 / 0.04);
+}
+
+.admin-panel-scope {
+  --background: #fafafa;
+  --muted: #f5f5f5;
+  --muted-foreground: #737373;
+  --border: rgb(23 23 23 / 0.08);
+  --input: rgb(23 23 23 / 0.1);
+}
+
+.admin-panel-scope main > * {
+  min-width: 0;
+}
+
+[data-slot="empty-state"] {
+  transition:
+    border-color 180ms ease,
+    background-color 180ms ease;
+}
+
+[data-slot="skeleton"] {
+  contain: paint;
+}
+
+.admin-panel-scope [data-slot="button"] {
+  border-radius: 0.75rem;
+  box-shadow: none;
+}
+
+.admin-panel-scope .rounded-2xl,
+.admin-panel-scope .rounded-3xl {
+  border-radius: 0.75rem;
+}
+
+.admin-panel-scope [data-slot="card-header"] {
+  padding: 1.5rem;
+}
+
+.admin-panel-scope [data-slot="card-content"] {
+  padding-right: 1.5rem;
+  padding-bottom: 1.5rem;
+  padding-left: 1.5rem;
+}
+
+@keyframes admin-modal-enter {
+  from {
+    opacity: 0;
+    transform: scale(0.97) translateY(6px);
+  }
+
+  to {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
+@keyframes admin-drawer-enter {
+  from {
+    opacity: 0.85;
+    transform: translateX(100%);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+.admin-modal-enter {
+  animation: admin-modal-enter 190ms ease-out both;
+}
+
+.admin-drawer-enter {
+  animation: admin-drawer-enter 220ms ease-out both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .internal-panel-scope *,
+  .internal-panel-scope *::before,
+  .internal-panel-scope *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    scroll-behavior: auto !important;
+    transition-duration: 0.01ms !important;
+  }
+}

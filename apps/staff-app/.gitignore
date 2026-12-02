@@ -1,0 +1,11 @@
+node_modules/
+dist/
+dist-pwa/
+.env.local
+.env.*.local
+android/.gradle/
+android/local.properties
+android/app/build/
+android/build/
+android/.idea/
+*.tsbuildinfo
