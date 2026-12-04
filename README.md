@@ -1,4 +1,4 @@
-# میزینو
+# سرویلا | Servila
 
 A Next.js App Router foundation for a multi-tenant restaurant menu SaaS.
 

@@ -36,7 +36,7 @@ async function jsonBody(request: Request) {
 async function route(request: Request, segments: string[]) {
   const path = segments.join("/"), method = request.method;
   if (method === "OPTIONS") return new Response(null, { status: 204 });
-  if ((!path || path === "health") && method === "GET") return Response.json({ name: "Mizino Staff API", apiVersion: 1 });
+  if ((!path || path === "health") && method === "GET") return Response.json({ name: "Servila Staff API", apiVersion: 1 });
   if (path === "auth/login" && method === "POST") return Response.json(await loginStaffApp(request, await jsonBody(request)));
   const identity = await requireStaffIdentity(request);
   if (path === "auth/logout" && method === "POST") { await revokeStaffToken(identity.claims); return new Response(null, { status: 204 }); }

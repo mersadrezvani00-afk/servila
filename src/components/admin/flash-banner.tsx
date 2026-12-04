@@ -39,7 +39,7 @@ export function FlashBanner({
         className={cn(
           "rounded-2xl border bg-background/95 p-4 shadow-2xl backdrop-blur",
           type === "success" && "border-primary/20",
-          type === "error" && "border-red-200",
+          type === "error" && "border-destructive-border",
           type === "info" && "border-primary/20",
         )}
       >
@@ -48,7 +48,7 @@ export function FlashBanner({
             className={cn(
               "mt-0.5 grid size-9 shrink-0 place-items-center rounded-xl",
               type === "success" && "bg-primary/10 text-primary",
-              type === "error" && "bg-red-100 text-red-700",
+              type === "error" && "bg-destructive-muted text-destructive",
               type === "info" && "bg-primary/10 text-primary",
             )}
           >
@@ -59,7 +59,7 @@ export function FlashBanner({
               className={cn(
                 "mb-2",
                 type === "success" && "bg-primary text-primary-foreground",
-                type === "error" && "bg-red-600 text-white",
+                type === "error" && "bg-destructive text-destructive-foreground",
                 type === "info" && "bg-primary text-primary-foreground",
               )}
             >

@@ -135,6 +135,7 @@ export async function getManagementOrders(restaurantSlug: string, filters: Manag
   const pageSize = 20;
   const page = Math.max(1, Number(filters.page) || 1);
   const search = filters.search?.trim() ?? "";
+  const orderNumber = Number(search);
   const status = filters.status?.trim() ?? "";
   const statuses = MANAGEMENT_STATUS_FILTERS[status] ?? [];
   const currencyReview = filters.currencyReview === "1" ? "1" : "";
@@ -145,7 +146,7 @@ export async function getManagementOrders(restaurantSlug: string, filters: Manag
         { id: { contains: search, mode: "insensitive" } },
         { table: { name: { contains: search, mode: "insensitive" } } },
         { table: { code: { contains: search, mode: "insensitive" } } },
-        ...(Number.isFinite(Number(search)) ? [{ orderNumber: Number(search) }] : []),
+        ...(Number.isInteger(orderNumber) && orderNumber >= 0 && orderNumber <= 2_147_483_647 ? [{ orderNumber }] : []),
       ]
     : [];
 

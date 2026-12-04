@@ -244,7 +244,7 @@ export function AlertDashboard({
             </div>
           ) : (
             <div className="rounded-xl border border-dashed p-12 text-center">
-              <CheckCircle2 className="mx-auto size-9 text-emerald-600" />
+              <CheckCircle2 className="mx-auto size-9 text-success" />
               <p className="mt-3 font-medium">هشدار منطبق وجود ندارد</p>
               <p className="mt-1 text-sm text-muted-foreground">
                 در پنجره فعلی هیچ مشکل عبورکرده از آستانه شناسایی نشده است.
@@ -357,8 +357,8 @@ function SummaryCard({
         <span
           className={cn(
             "grid size-11 place-items-center rounded-xl",
-            tone === "critical" && "bg-red-50 text-red-700",
-            tone === "warning" && "bg-amber-50 text-amber-700",
+            tone === "critical" && "bg-destructive-muted text-destructive",
+            tone === "warning" && "bg-warning-muted text-warning",
             tone === "neutral" && "bg-primary/10 text-primary",
           )}
         >
@@ -378,11 +378,11 @@ function SeverityBadge({ severity }: { severity: AlertSeverity }) {
     <Badge
       className={cn(
         severity === "CRITICAL" &&
-          "border-red-200 bg-red-50 text-red-700",
+          "border-destructive-border bg-destructive-muted text-destructive",
         severity === "WARNING" &&
-          "border-amber-200 bg-amber-50 text-amber-700",
+          "border-warning-border bg-warning-muted text-warning",
         severity === "INFO" &&
-          "border-slate-200 bg-slate-50 text-slate-700",
+          "border-border bg-muted text-muted-foreground",
       )}
       variant="outline"
     >
@@ -396,8 +396,8 @@ function ResolutionBadge({ status }: { status: AlertResolutionStatus }) {
     <Badge
       className={cn(
         status === "OPEN"
-          ? "border-amber-200 bg-amber-50 text-amber-700"
-          : "border-emerald-200 bg-emerald-50 text-emerald-700",
+          ? "border-warning-border bg-warning-muted text-warning"
+          : "border-success-border bg-success-muted text-success",
       )}
       variant="outline"
     >

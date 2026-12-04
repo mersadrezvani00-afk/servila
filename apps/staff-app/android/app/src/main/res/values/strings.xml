@@ -1,7 +1,7 @@
 <?xml version='1.0' encoding='utf-8'?>
 <resources>
-    <string name="app_name">میزینو همراه</string>
-    <string name="title_activity_main">میزینو همراه</string>
+    <string name="app_name">سرویلا همراه</string>
+    <string name="title_activity_main">سرویلا همراه</string>
     <string name="package_name">com.mizino.staff</string>
     <string name="custom_url_scheme">com.mizino.staff</string>
 </resources>

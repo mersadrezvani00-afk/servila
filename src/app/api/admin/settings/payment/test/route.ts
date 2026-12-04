@@ -55,7 +55,7 @@ async function handlePost(request: Request) {
     await provider.createPayment({
       amount: 10_000,
       callbackUrl: configuration.callbackUrl,
-      description: "آزمایش اتصال درگاه پرداخت میزینو",
+      description: "آزمایش اتصال درگاه پرداخت سرویلا",
       metadata: { purpose: "connection_test" },
     });
     await prisma.auditLog.create({

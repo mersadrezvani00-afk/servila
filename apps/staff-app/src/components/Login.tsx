@@ -1,8 +1,9 @@
 import { useState, type FormEvent } from "react";
-import { ArrowLeft, Check, Eye, EyeOff, LockKeyhole, Server, Utensils } from "lucide-react";
+import { ArrowLeft, Check, Eye, EyeOff, LockKeyhole, Server } from "lucide-react";
 import type { Session } from "../types";
 import { allowLocalHttp, api, normalizeServer, savedServer, saveServer } from "../lib/api";
 import { Alert, Button } from "./ui";
+import { StaffBrand } from "./StaffBrand";
 
 export function Login({ onLogin }: { onLogin(session: Session, server: string): void }) {
   const [server, setServer] = useState(savedServer), [email, setEmail] = useState("");
@@ -29,15 +30,15 @@ export function Login({ onLogin }: { onLogin(session: Session, server: string): 
     finally { setTesting(false); }
   }
   return <main className="login-page">
-    <section className="login-story" aria-label="میزینو همراه">
-      <div className="brand brand-large"><span className="brand-mark"><Utensils aria-hidden="true" size={27} /></span><span>میزینو<span className="brand-sub">همراه رستوران</span></span></div>
+    <section className="login-story" aria-label="سرویلا همراه">
+      <StaffBrand className="brand-large" />
       <div className="login-story-copy"><span className="section-kicker">همراه تیم، کنار مشتری</span><h1>سفارش‌ها<br />همیشه در دسترس.</h1><p>از میز مشتری تا آماده‌شدن سفارش؛ کارهای روزمره رستوران را در یک اپ ساده پیش ببرید.</p></div>
       <div className="login-illustration" aria-hidden="true"><div className="illustration-ticket"><span className="ticket-line" /><span className="ticket-line short" /><div className="illustration-check"><Check size={32} /></div><span className="ticket-line" /><span className="ticket-line short" /></div><span className="illustration-dot one" /><span className="illustration-dot two" /></div>
       <p className="login-story-footer">اپ اختصاصی مدیر و تیم سالن</p>
     </section>
     <section className="login-form-section">
       <div className="login-form-wrap">
-        <div className="mobile-brand brand"><span className="brand-mark"><Utensils aria-hidden="true" size={23} /></span><span>میزینو همراه</span></div>
+        <StaffBrand className="mobile-brand brand-large" />
         <div className="login-heading"><span className="eyebrow">خوش آمدید</span><h2>ورود به رستوران</h2><p>با حساب مدیر یا گارسون خود وارد شوید.</p></div>
         <form onSubmit={handleSubmit} className="form-stack">
           {error ? <Alert>{error}</Alert> : null}

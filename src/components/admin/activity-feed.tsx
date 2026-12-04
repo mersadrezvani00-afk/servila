@@ -54,7 +54,7 @@ export function ActivityFeed({ items }: { items: ActivityItem[] }) {
         ))}
       </div>
 
-      <div className="mt-5 divide-y divide-black/[0.06]">
+      <div className="mt-5 divide-y divide-border">
         {filtered.length ? (
           filtered.map((item) => (
             <ActionDrawer
@@ -88,7 +88,7 @@ export function ActivityFeed({ items }: { items: ActivityItem[] }) {
               </dl>
               <div className="mt-8 grid gap-2">
                 {item.restaurantHref ? (
-                  <Button asChild className="bg-primary text-white hover:opacity-90">
+                  <Button asChild className="bg-primary text-primary-foreground hover:opacity-90">
                     <Link href={item.restaurantHref}>باز کردن رستوران</Link>
                   </Button>
                 ) : null}
@@ -116,8 +116,8 @@ function SeverityDot({ severity }: { severity: ActivityItem["severity"] }) {
     <span
       className={cn(
         "mt-1 grid size-7 shrink-0 place-items-center rounded-lg",
-        severity === "critical" && "bg-red-50 text-red-600",
-        severity === "warning" && "bg-amber-50 text-amber-600",
+        severity === "critical" && "bg-destructive-muted text-destructive",
+        severity === "warning" && "bg-warning-muted text-warning",
         severity === "info" && "bg-muted text-muted-foreground",
       )}
     >

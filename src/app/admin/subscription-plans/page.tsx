@@ -162,7 +162,7 @@ export default async function AdminSubscriptionPlansPage({
                                 <input name="id" type="hidden" value={plan.id} />
                                 <input name="returnTo" type="hidden" value="/admin/subscription-plans" />
                                 <ConfirmSubmitButton
-                                  className="w-full justify-start text-red-600 hover:bg-red-50"
+                                  className="w-full justify-start text-destructive hover:bg-destructive-muted"
                                   confirmMessage={`پلن ${plan.name} حذف شود؟ فقط پلن‌های بدون استفاده قابل حذف هستند.`}
                                   confirmTitle="حذف پلن"
                                   variant="ghost"

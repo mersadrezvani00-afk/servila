@@ -5,11 +5,11 @@ import type {
 } from "@prisma/client";
 
 import { prisma } from "@/lib/prisma";
+import { getRestaurantRevenueEvents } from "@/lib/restaurant-revenue";
 import { calendarDateKey, restaurantCalendar, shiftCalendarDate, utcCalendarDate, type CalendarDate } from "./restaurant-dates";
 import {
   scopedMenuItemWhere,
   scopedOrderWhere,
-  scopedPaymentWhere,
 } from "@/lib/tenant-scope";
 
 export const analyticsPeriods = ["today", "week", "month"] as const;
@@ -133,25 +133,9 @@ export async function getRestaurantAnalytics(
   const selectedStart = periodStart(period, ranges);
   const revenueStart = earliestDate(ranges.month, ranges.week, ranges.today);
 
-  const [grossPayments, selectedOrders, itemSales, menuItems, refunds] =
+  const [revenueEvents, selectedOrders, itemSales, menuItems] =
     await Promise.all([
-      prisma.payment.findMany({
-        where: scopedPaymentWhere(restaurantId, {
-          order: { restaurantId },
-          AND: [{ OR: [{ status: "SUCCEEDED" }, { status: "REFUNDED", posRefund: { isNot: null } }] }],
-          OR: [
-            { paidAt: { gte: revenueStart, lt: ranges.end } },
-            { paidAt: null, createdAt: { gte: revenueStart, lt: ranges.end } },
-          ],
-        }),
-        select: {
-          amountInCents: true,
-          currency: true,
-          createdAt: true,
-          paidAt: true,
-          provider: true,
-        },
-      }),
+      getRestaurantRevenueEvents(restaurantId, { gte: revenueStart, lt: ranges.end }),
       prisma.order.findMany({
         where: scopedOrderWhere(restaurantId, {
           createdAt: { gte: selectedStart, lt: ranges.end },
@@ -185,13 +169,11 @@ export async function getRestaurantAnalytics(
         where: scopedMenuItemWhere(restaurantId),
         select: { id: true, name: true },
       }),
-      prisma.posRefund.findMany({ where: { restaurantId, createdAt: { gte: revenueStart, lt: ranges.end } }, select: { amountInCents: true, currency: true, createdAt: true, provider: true } }),
     ]);
-  const currencyOptions = [...new Set([restaurant.currency, ...grossPayments.map(payment => payment.currency), ...refunds.map(refund => refund.currency),
+  const currencyOptions = [...new Set([restaurant.currency, ...revenueEvents.map(payment => payment.currency),
     ...selectedOrders.flatMap(order => order.currency ? [order.currency] : [])])];
   const reportCurrency = requestedCurrency && currencyOptions.includes(requestedCurrency) ? requestedCurrency : restaurant.currency;
-  const successfulPayments = [...grossPayments, ...refunds.map(refund => ({ ...refund, amountInCents: -refund.amountInCents, paidAt: refund.createdAt }))]
-    .filter(payment => payment.currency === reportCurrency);
+  const successfulPayments = revenueEvents.filter(payment => payment.currency === reportCurrency);
 
   const revenueForRange = (start: Date) =>
     successfulPayments.reduce((total, payment) => {

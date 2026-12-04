@@ -108,7 +108,7 @@ export function ActionMenuLink({
     <Link
       className={cn(
         "rounded-xl px-3 py-2 text-sm transition-colors hover:bg-muted",
-        danger && "text-red-600 hover:bg-red-50",
+        danger && "text-destructive hover:bg-destructive-muted",
       )}
       href={href}
       target={target}

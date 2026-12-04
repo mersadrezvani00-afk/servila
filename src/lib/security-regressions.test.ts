@@ -7,6 +7,7 @@ import {
   publicMenuBackgroundPatternOptions,
   sanitizeThemeCustomCss,
   serializeThemeCustomCss,
+  servilaMenuColors,
 } from "./theme-options";
 import { buildPublicOrderUrl } from "./public-order";
 import { checkRateLimit } from "./rate-limit";
@@ -87,7 +88,7 @@ test("illustrated background patterns are distinct and reject markup in theme co
   for (const pattern of patterns) {
     const style = getPublicMenuBackgroundStyle(pattern, '\"/><script>alert(1)</script>');
     const svg = decodeURIComponent(style.backgroundImage.slice('url("data:image/svg+xml,'.length, -2));
-    assert.ok(svg.includes('stroke="#e75c00"'));
+    assert.ok(svg.includes(`stroke="${servilaMenuColors.primaryColor}"`));
     assert.doesNotMatch(svg, /<script|alert\(/i);
   }
 });

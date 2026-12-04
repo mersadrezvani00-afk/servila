@@ -97,15 +97,15 @@ export const QR_PRINT_TEMPLATES: readonly QrPrintTemplate[] = [
     background: {
       imageUrl: null,
       value:
-        "linear-gradient(145deg,#fff7f1 0%,#ffffff 48%,#ffe4d2 100%)",
+        "linear-gradient(145deg,#f0f1f5 0%,#ffffff 48%,#f8e1da 100%)",
     },
-    border: { color: "#e75c00", radius: 28, style: "solid", width: 2 },
+    border: { color: "#fa6744", radius: 28, style: "solid", width: 2 },
     id: "modern-rounded",
     label: "کارت مدرن",
     logo: { enabled: true, placement: "badge", size: 68 },
     qr: { position: "lower-center", size: 220 },
     spacing: { gap: 18, padding: 26 },
-    tableName: { color: "#b54800", enabled: true },
+    tableName: { color: "#a83822", enabled: true },
     textColor: "#525252",
     version: 1,
   },

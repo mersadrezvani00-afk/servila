@@ -20,10 +20,13 @@ import { EmptyState, MenuItemForm, MenuItemRow, SectionHeading } from "../_compo
 
 export default async function RestaurantMenuPage({
   params,
+  searchParams,
 }: {
   params: Promise<{ restaurantSlug: string }>;
+  searchParams: Promise<{ search?: string | string[] }>;
 }) {
-  const { restaurantSlug } = await params;
+  const [{ restaurantSlug }, { search }] = await Promise.all([params, searchParams]);
+  const query = typeof search === "string" ? search.trim().slice(0, 160) : "";
   const access = await requireStaffFeatureAccess(restaurantSlug, "menu");
 
   return (
@@ -32,16 +35,18 @@ export default async function RestaurantMenuPage({
       restaurantId={access.restaurant.id}
       restaurantSlug={restaurantSlug}
     >
-      <RestaurantMenuContent restaurantId={access.restaurant.id} canTranslate={access.role === "RESTAURANT_OWNER" || access.isSuperAdmin} />
+      <RestaurantMenuContent restaurantId={access.restaurant.id} query={query} canTranslate={access.role === "RESTAURANT_OWNER" || access.isSuperAdmin} />
     </FeatureGate>
   );
 }
 
 async function RestaurantMenuContent({
   restaurantId,
+  query,
   canTranslate,
 }: {
   restaurantId: string;
+  query: string;
   canTranslate: boolean;
 }) {
   const requestHeaders = await headers();
@@ -75,7 +80,11 @@ async function RestaurantMenuContent({
         omit: { menuTranslations: true },
         include: {
           _count: { select: { menuItems: true } },
-          menuItems: { omit: { menuTranslations: true }, orderBy: { sortOrder: "asc" } },
+          menuItems: {
+            omit: { menuTranslations: true },
+            orderBy: { sortOrder: "asc" },
+            ...(query ? { where: { name: { contains: query, mode: "insensitive" as const } } } : {}),
+          },
         },
         orderBy: { sortOrder: "asc" },
       },
@@ -83,6 +92,7 @@ async function RestaurantMenuContent({
   });
 
   const categoryOptions = restaurant.categories;
+  const visibleCategories = query ? categoryOptions.filter((category) => category.menuItems.length > 0) : categoryOptions;
   const uncategorized = categoryOptions.find(
     (category) => category.slug === "uncategorized",
   );
@@ -179,13 +189,20 @@ async function RestaurantMenuContent({
               </Button>
             </ActionForm>
           ) : null}
-          {restaurant.categories.map((category) => (
+          {query ? (
+            <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
+              <p className="break-all text-muted-foreground">نتیجهٔ جست‌وجو برای «{query}»</p>
+              <Button asChild size="sm" variant="outline"><Link href={"/dashboard/" + restaurant.slug + "/menu"}>نمایش همهٔ آیتم‌ها</Link></Button>
+            </div>
+          ) : null}
+          {query && visibleCategories.length === 0 ? <EmptyState title="آیتمی پیدا نشد" description="نام دیگری را جست‌وجو کنید یا همهٔ آیتم‌ها را ببینید." /> : null}
+          {visibleCategories.map((category) => (
             <Card key={category.id}>
               <CardHeader className="border-b">
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <div>
                     <CardTitle>{category.name}</CardTitle>
-                    <CardDescription>{category._count.menuItems} آیتم</CardDescription>
+                    <CardDescription>{query ? category.menuItems.length : category._count.menuItems} آیتم</CardDescription>
                   </div>
                   <Badge variant={category.isActive ? "default" : "outline"}>{category.isActive ? "فعال" : "مخفی"}</Badge>
                 </div>

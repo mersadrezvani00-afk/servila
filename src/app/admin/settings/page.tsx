@@ -17,7 +17,7 @@ import { savePlatformSettings } from "../actions";
 type SearchParams = Promise<{ flashType?: "success" | "error" | "info"; flashMessage?: string }>;
 
 const DEFAULT_SETTINGS = {
-  platformName: "میزینو",
+  platformName: "سرویلا",
   supportEmail: "",
   supportPhone: "",
   defaultCurrency: "TOMAN",

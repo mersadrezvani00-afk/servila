@@ -75,29 +75,29 @@ const SIMPLE_MENU_TEMPLATE: QrPrintTemplate = {
 };
 
 const ADVANCED_MENU_TEMPLATE: QrPrintTemplate = {
-  background: { imageUrl: null, value: "#fff7f1" },
-  border: { color: "#e75c00", radius: 28, style: "solid", width: 2 },
+  background: { imageUrl: null, value: "#f0f1f5" },
+  border: { color: "#a83822", radius: 28, style: "solid", width: 2 },
   id: "main-menu-custom",
   label: "طراحی سفارشی",
   logo: { enabled: true, placement: "badge", size: 70 },
   qr: { position: "center", size: 230 },
   spacing: { gap: 16, padding: 28 },
-  tableName: { color: "#e75c00", enabled: false },
-  textColor: "#171717",
+  tableName: { color: "#a83822", enabled: false },
+  textColor: "#1f2126",
   version: 1,
 };
 
 const DEFAULT_CUSTOM_SETTINGS: QrCustomSettings = {
-  accentColor: "#e75c00",
-  backgroundColor: "#fff7f1",
-  borderColor: "#e75c00",
+  accentColor: "#a83822",
+  backgroundColor: "#f0f1f5",
+  borderColor: "#a83822",
   borderRadius: 28,
   padding: 28,
   qrSize: 230,
   showLogo: true,
   showRestaurantName: true,
   showSubtitle: true,
-  textColor: "#171717",
+  textColor: "#1f2126",
 };
 
 const MAIN_MENU_QR_DESIGNS: MainMenuQrDesign[] = [

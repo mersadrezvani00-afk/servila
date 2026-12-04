@@ -14,12 +14,13 @@ import {
   UtensilsCrossed,
 } from "lucide-react";
 
+import { BrandLogo } from "@/components/branding/brand-logo";
 import type {
   PublicMenuTheme,
   PublicRestaurantMenu,
 } from "@/lib/public-menu";
 import { withAlpha } from "@/lib/public-menu";
-import { getPublicMenuBackgroundStyle } from "@/lib/theme-options";
+import { getPublicMenuBackgroundStyle, getPublicMenuColors } from "@/lib/theme-options";
 import { menuCopy, menuUrlInLanguage } from "@/lib/guest-menu-copy";
 import { menuLanguages, type MenuLanguage } from "@/lib/menu-translations";
 import { MenuLanguageSelect, useGuestMenuLanguage } from "./menu-language-select";
@@ -62,28 +63,17 @@ export function TableEntryScreen({
     return () => media.removeEventListener("change", sync);
   }, [theme.colorMode]);
 
-  const dark =
+  const preferDark =
     theme.colorMode === "dark" ||
     (theme.colorMode === "auto" && systemDark);
   const density = theme.layoutDensity ?? "default";
   const spacing = density === "compact" ? 12 : density === "spacious" ? 24 : 18;
   const radius =
     theme.radiusStyle === "pill" ? "2rem" : theme.borderRadius;
-  const effectiveBackground = dark
-    ? `color-mix(in srgb, ${theme.backgroundColor} 12%, ${theme.textColor})`
-    : theme.backgroundColor;
-  const effectiveText = dark
-    ? `color-mix(in srgb, ${theme.textColor} 12%, ${theme.backgroundColor})`
-    : theme.textColor;
-  const effectiveSecondary = dark
-    ? `color-mix(in srgb, ${theme.secondaryColor} 18%, ${effectiveBackground})`
-    : theme.secondaryColor;
-  const surface = dark
-    ? `color-mix(in srgb, ${effectiveSecondary} 78%, ${effectiveBackground})`
-    : effectiveSecondary;
+  const { background: effectiveBackground, text: effectiveText, surface, dark } = getPublicMenuColors(theme, preferDark);
   const mutedText = `color-mix(in srgb, ${effectiveText} 62%, transparent)`;
   const border = `color-mix(in srgb, ${theme.primaryColor} 18%, transparent)`;
-  const shadow = `0 24px 70px ${withAlpha(theme.textColor, dark ? "24" : "12")}`;
+  const shadow = `0 24px 70px ${dark ? "rgb(0 0 0 / 0.28)" : withAlpha(theme.textColor, "12")}`;
   const pageStyle = {
     ...getPublicMenuBackgroundStyle(theme.backgroundPattern, theme.primaryColor),
     "--entry-accent": theme.primaryColor,
@@ -95,6 +85,7 @@ export function TableEntryScreen({
     "--entry-text": effectiveText,
     backgroundColor: effectiveBackground,
     color: effectiveText,
+    colorScheme: dark ? "dark" : "light",
     fontFamily: theme.fontFamily,
   } as CSSProperties;
 
@@ -395,7 +386,10 @@ export function TableEntryScreen({
 
         <footer className="mt-auto text-center text-xs" style={{ color: mutedText }}>
           {restaurant.customerAccountEnabled ? <Link className="mb-3 block py-2 underline" href={`/m/${restaurant.slug}/account`}>{copy("ورود / عضویت مشتری")}</Link> : null}
-          {copy("تجربه سفارش سریع و امن با میزینو")}
+          <span className="inline-flex rounded-lg bg-background px-3 py-2">
+            <span className="sr-only">{copy("تجربه سفارش سریع و امن با سرویلا")}</span>
+            <BrandLogo className="h-auto w-24" language={language === "en" ? "en" : "fa"} decorative />
+          </span>
         </footer>
       </div>
     </main>

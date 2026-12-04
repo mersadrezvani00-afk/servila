@@ -20,8 +20,8 @@ export function AdminAlertIndicator({
         <span
           className={
             criticalCount > 0
-              ? "absolute -left-1.5 -top-1.5 grid min-w-5 place-items-center rounded-full bg-red-600 px-1 text-[10px] font-semibold leading-5 text-white"
-              : "absolute -left-1.5 -top-1.5 grid min-w-5 place-items-center rounded-full bg-primary px-1 text-[10px] font-semibold leading-5 text-white"
+              ? "absolute -left-1.5 -top-1.5 grid min-w-5 place-items-center rounded-full bg-destructive px-1 text-[10px] font-semibold leading-5 text-destructive-foreground"
+              : "absolute -left-1.5 -top-1.5 grid min-w-5 place-items-center rounded-full bg-primary px-1 text-[10px] font-semibold leading-5 text-primary-foreground"
           }
         >
           {openCount > 99 ? "99+" : openCount}

@@ -380,7 +380,7 @@ function ModeOption({
           <span
             className={`rounded-full px-2 py-0.5 text-[10px] ${
               tone === "test"
-                ? "bg-neutral-100 text-neutral-600"
+                ? "bg-muted text-muted-foreground"
                 : "bg-primary/10 text-primary"
             }`}
           >
@@ -444,7 +444,7 @@ function CredentialField({
       <div className="flex items-center justify-between gap-3">
         <Label htmlFor={name}>{label}</Label>
         {configured ? (
-          <span className="inline-flex items-center gap-1 text-xs text-emerald-700">
+          <span className="inline-flex items-center gap-1 text-xs text-success">
             <CheckCircle2 className="size-3.5" />
             ثبت شده
           </span>

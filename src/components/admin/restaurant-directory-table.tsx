@@ -97,12 +97,12 @@ export function RestaurantDirectoryTable({
                     فضای کاری
                   </ActionMenuLink>
                 </ActionMenuSection>
-                <div className="my-2 h-px bg-black/[0.06]" />
+                <div className="my-2 h-px bg-border" />
                 <ActionForm action={deleteRestaurant}>
                   <input name="id" type="hidden" value={restaurant.id} />
                   <input name="returnTo" type="hidden" value="/admin/restaurants" />
                   <ConfirmSubmitButton
-                    className="w-full justify-start text-red-600 hover:bg-red-50 hover:text-red-700"
+                    className="w-full justify-start text-destructive hover:bg-destructive-muted hover:text-destructive"
                     confirmMessage={`رستوران ${restaurant.name} حذف شود؟ این عملیات قابل بازگشت نیست.`}
                     confirmTitle="حذف رستوران"
                     size="sm"
@@ -117,7 +117,7 @@ export function RestaurantDirectoryTable({
           ))}
         </div>
       ) : (
-        <div className="rounded-xl border border-dashed border-black/10 bg-muted/40 px-6 py-14 text-center">
+        <div className="rounded-xl border border-dashed border-border bg-muted/40 px-6 py-14 text-center">
           <span className="mx-auto grid size-12 place-items-center rounded-xl bg-primary/10 text-primary">
             <Building2 className="size-5" />
           </span>

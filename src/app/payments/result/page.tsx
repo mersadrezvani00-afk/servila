@@ -71,7 +71,7 @@ export default async function PaymentResultPage({
 
   return (
     <main
-      className="grid min-h-screen place-items-center bg-[#fafafa] px-4 py-10"
+      className="grid min-h-screen place-items-center bg-background px-4 py-10"
       dir="rtl"
     >
       <Card className="w-full max-w-lg">
@@ -79,10 +79,10 @@ export default async function PaymentResultPage({
           <span
             className={`grid size-14 place-items-center rounded-2xl ${
               succeeded || refunded
-                ? "bg-[#e75c00]/10 text-[#e75c00]"
+                ? "bg-accent text-accent-foreground"
                 : pending
-                  ? "bg-amber-50 text-amber-600"
-                  : "bg-red-50 text-red-600"
+                  ? "bg-warning-muted text-warning"
+                  : "bg-destructive-muted text-destructive"
             }`}
           >
             <Icon className="size-6" />
@@ -115,7 +115,7 @@ export default async function PaymentResultPage({
           </p>
         </CardHeader>
         <CardContent className="space-y-5">
-          <div className="grid gap-3 rounded-xl border border-black/[0.06] bg-[#fafafa] p-4 text-sm">
+          <div className="grid gap-3 rounded-xl border bg-muted p-4 text-sm">
             <ResultRow label="رستوران" value={payment.restaurant.name} />
             <ResultRow
               label="نوع پرداخت"
@@ -128,7 +128,7 @@ export default async function PaymentResultPage({
               })}
             />
             <div className="flex items-center justify-between gap-4">
-              <span className="text-[#737373]">وضعیت</span>
+              <span className="text-muted-foreground">وضعیت</span>
               <Badge variant={succeeded ? "default" : "outline"}>
                 {formatDisplayLabel(payment.status)}
               </Badge>
@@ -165,10 +165,7 @@ export default async function PaymentResultPage({
 
           <div className="grid gap-2 sm:grid-cols-2">
             {order ? (
-              <Button
-                asChild
-                className="bg-[#e75c00] text-white hover:bg-[#cb5100]"
-              >
+              <Button asChild>
                 <Link
                   href={menuHref}
                 >
@@ -176,10 +173,7 @@ export default async function PaymentResultPage({
                 </Link>
               </Button>
             ) : (
-              <Button
-                asChild
-                className="bg-[#e75c00] text-white hover:bg-[#cb5100]"
-              >
+              <Button asChild>
                 <Link href={`/dashboard/${payment.restaurant.slug}/billing`}>
                   مشاهده صورتحساب
                 </Link>
@@ -214,7 +208,7 @@ function ResultRow({
 }) {
   return (
     <div className="flex items-center justify-between gap-4">
-      <span className="text-[#737373]">{label}</span>
+      <span className="text-muted-foreground">{label}</span>
       <span className="font-medium" dir={ltr ? "ltr" : undefined}>
         {value}
       </span>

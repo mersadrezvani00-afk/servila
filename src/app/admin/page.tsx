@@ -1,102 +1,95 @@
 import Link from "next/link";
-import {
-  Activity,
-  AlertTriangle,
-  ArrowUpLeft,
-  Building2,
-  Check,
-  CircleDollarSign,
-  Clock3,
-  CreditCard,
-  Database,
-  Gauge,
-  Radio,
-  Server,
-  ShieldAlert,
-  UserRoundCheck,
-  Users,
-  X,
-} from "lucide-react";
+import { AlertTriangle, Building2, CalendarClock, Check, CircleDollarSign, Clock3, CreditCard, Database, Gauge, ListChecks, Radio, Store, UserRound, UserRoundCheck, Users, X, type LucideIcon } from "lucide-react";
 
 import { setRestaurantStatus } from "@/app/admin/actions";
 import { ActionMenu, ActionMenuLink, ActionMenuSection } from "@/components/admin/action-menu";
 import { ActivityFeed, type ActivityItem } from "@/components/admin/activity-feed";
 import { ConfirmSubmitButton } from "@/components/admin/confirm-submit-button";
 import { FlashBanner } from "@/components/admin/flash-banner";
+import { DashboardDetails } from "@/components/dashboard/dashboard-details";
+import { DashboardOverview } from "@/components/dashboard/dashboard-overview";
 import { ActionForm } from "@/components/ui/action-form";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import {
-  formatLocalizedDateTime,
-  formatLocalizedNumber,
-  formatMoneyFromMinorUnits,
-} from "@/lib/localization";
+import { amountByCurrency, dashboardCalendar, dashboardRevenueSeries, primaryDashboardMoney } from "@/lib/dashboard-overview";
+import { formatDisplayLabel, formatLocalizedDateTime, formatLocalizedNumber, formatMoneyFromMinorUnits } from "@/lib/localization";
 import { prisma } from "@/lib/prisma";
+import { shiftCalendarDate } from "@/lib/restaurant-dates";
 import { requireAdminCrossTenantAccess } from "@/lib/tenant";
 import { cn } from "@/lib/utils";
 
 type SearchParams = Promise<{ flashType?: "success" | "error" | "info"; flashMessage?: string }>;
 
-export default async function AdminOverviewPage({
-  searchParams,
-}: {
-  searchParams: SearchParams;
-}) {
+export default async function AdminOverviewPage({ searchParams }: { searchParams: SearchParams }) {
   await requireAdminCrossTenantAccess("View platform-wide admin overview");
   const flash = await searchParams;
   const startedAt = performance.now();
   const now = new Date();
-  const monthStart = new Date(now.getFullYear(), now.getMonth(), 1);
+  const dates = dashboardCalendar(now);
   const last24Hours = new Date(now.getTime() - 24 * 60 * 60 * 1000);
-  const last7Days = new Date(now.getTime() - 6 * 24 * 60 * 60 * 1000);
+  const last7Days = dates.calendar.startOfDay(shiftCalendarDate(dates.calendar.dateAt(now), -6));
+  const subscriptionRange = { gte: dates.monthStart < dates.start ? dates.monthStart : dates.start, lt: dates.end };
+  const failed = { status: "FAILED" as const };
+  const overdue = { status: "PAST_DUE" as const };
+  const noAccess = { role: "USER" as const, restaurantUsers: { none: {} } };
+  const recentlyCreated = { createdAt: { gte: last24Hours } };
 
   const [
-    activeRestaurants,
-    suspendedRestaurants,
-    monthlyRevenue,
-    failedPaymentsCount,
-    recentRestaurants,
-    failedPayments,
-    pastDueSubscriptions,
-    usersWithoutAccess,
-    recentLogs,
-    recentNotifications,
-    paymentsForWidgets,
-    restaurantsForGrowth,
+    activeRestaurants, suspendedRestaurants, subscriptionPayments, failedToday, failedPaymentsCount,
+    overdueCount, noAccessCount, newRestaurantCount, newThisMonth, recentRestaurants, restaurantDirectory,
+    failedPayments, pastDueSubscriptions, usersWithoutAccess, recentLogs, recentNotifications, paymentCounts, restaurantsForGrowth,
   ] = await Promise.all([
     prisma.restaurant.count({ where: { status: "ACTIVE" } }),
     prisma.restaurant.count({ where: { status: { in: ["SUSPENDED", "ARCHIVED"] } } }),
-    prisma.payment.aggregate({
-      where: { status: "SUCCEEDED", createdAt: { gte: monthStart } },
-      _sum: { amountInCents: true },
-    }),
-    prisma.payment.count({ where: { status: "FAILED" } }),
-    prisma.restaurant.findMany({
-      where: { createdAt: { gte: last24Hours } },
-      orderBy: { createdAt: "desc" },
-      take: 4,
-      select: { id: true, name: true, slug: true, status: true, createdAt: true },
-    }),
     prisma.payment.findMany({
-      where: { status: "FAILED" },
+      where: {
+        status: "SUCCEEDED",
+        subscriptionId: { not: null },
+        OR: [{ paidAt: subscriptionRange }, { paidAt: null, createdAt: subscriptionRange }],
+      },
+      select: { amountInCents: true, currency: true, paidAt: true, createdAt: true },
+    }),
+    prisma.payment.count({ where: { ...failed, createdAt: { gte: last24Hours } } }),
+    prisma.payment.count({ where: failed }),
+    prisma.subscription.count({ where: overdue }),
+    prisma.user.count({ where: noAccess }),
+    prisma.restaurant.count({ where: recentlyCreated }),
+    prisma.restaurant.count({ where: { createdAt: { gte: dates.monthStart, lt: dates.end } } }),
+    prisma.restaurant.findMany({
+      where: recentlyCreated,
       orderBy: { createdAt: "desc" },
       take: 4,
-      include: { restaurant: { select: { id: true, name: true, slug: true } } },
+      select: { id: true, name: true, status: true, createdAt: true },
     }),
-    prisma.subscription.findMany({
-      where: { status: "PAST_DUE" },
-      orderBy: { updatedAt: "desc" },
-      take: 4,
-      include: {
-        restaurant: { select: { id: true, name: true, slug: true } },
-        plan: { select: { name: true } },
+    prisma.restaurant.findMany({
+      orderBy: { createdAt: "desc" },
+      take: 5,
+      select: {
+        id: true, name: true, slug: true, status: true, createdAt: true,
+        subscriptions: {
+          where: { status: { in: ["ACTIVE", "PAST_DUE", "TRIALING"] } },
+          orderBy: { createdAt: "desc" },
+          take: 1,
+          select: { plan: { select: { name: true } } },
+        },
       },
     }),
-    prisma.user.findMany({
-      where: { role: "USER", restaurantUsers: { none: {} } },
+    prisma.payment.findMany({
+      where: failed,
       orderBy: { createdAt: "desc" },
       take: 4,
-      select: { id: true, name: true, email: true, createdAt: true },
+      include: { restaurant: { select: { id: true, name: true } } },
+    }),
+    prisma.subscription.findMany({
+      where: overdue,
+      orderBy: { updatedAt: "desc" },
+      take: 4,
+      include: { restaurant: { select: { id: true, name: true } }, plan: { select: { name: true } } },
+    }),
+    prisma.user.findMany({
+      where: noAccess,
+      orderBy: { createdAt: "desc" },
+      take: 4,
+      select: { id: true, email: true, createdAt: true },
     }),
     prisma.auditLog.findMany({
       orderBy: { createdAt: "desc" },
@@ -111,128 +104,78 @@ export default async function AdminOverviewPage({
       orderBy: { createdAt: "desc" },
       take: 10,
     }),
-    prisma.payment.findMany({
+    prisma.payment.groupBy({
+      by: ["status"],
       where: { createdAt: { gte: last7Days } },
-      select: { createdAt: true, amountInCents: true, status: true },
+      _count: { _all: true },
     }),
-    prisma.restaurant.findMany({
-      where: { createdAt: { gte: last7Days } },
-      select: { createdAt: true },
-    }),
+    prisma.restaurant.findMany({ where: { createdAt: { gte: last7Days } }, select: { createdAt: true } }),
   ]);
 
   const queryLatency = Math.max(Math.round(performance.now() - startedAt), 1);
-  const pendingActions =
-    recentRestaurants.length +
-    failedPayments.length +
-    pastDueSubscriptions.length +
-    usersWithoutAccess.length;
-  const successfulPayments = paymentsForWidgets.filter((payment) => payment.status === "SUCCEEDED");
-  const paymentSuccessRate = paymentsForWidgets.length
-    ? Math.round((successfulPayments.length / paymentsForWidgets.length) * 100)
-    : 100;
+  const pendingActions = newRestaurantCount + failedPaymentsCount + overdueCount + noAccessCount;
+  const successfulPayments = paymentCounts.find(({ status }) => status === "SUCCEEDED")?._count._all ?? 0;
+  const totalPayments = paymentCounts.reduce((total, row) => total + row._count._all, 0);
+  const paymentSuccessRate = totalPayments > 0 ? Math.round(successfulPayments / totalPayments * 100) : 0;
   const errorAlerts = recentNotifications.filter((notification) => notification.type === "ERROR").length;
-  const alertErrorRate = recentNotifications.length
-    ? Math.round((errorAlerts / recentNotifications.length) * 100)
-    : 0;
-  const revenueSeries = buildDailySeries(
-    successfulPayments,
-    (row) => row.amountInCents,
-  );
+  const alertErrorRate = recentNotifications.length ? Math.round(errorAlerts / recentNotifications.length * 100) : 0;
+  const monthlyRevenue = primaryDashboardMoney(amountByCurrency(subscriptionPayments, dates.monthStart, dates.end), "TOMAN");
   const restaurantSeries = buildDailySeries(restaurantsForGrowth, () => 1);
   const activityItems: ActivityItem[] = recentLogs.map((log) => ({
     action: formatAction(log.action),
-    actor: log.actor?.name ?? log.actor?.email ?? "System",
+    actor: log.actor?.name ?? log.actor?.email ?? "سیستم",
     createdAt: formatLocalizedDateTime(log.createdAt),
     entityType: log.entityType,
     id: log.id,
     metadata: log.metadata ? JSON.stringify(log.metadata, null, 2) : null,
     restaurant: log.restaurant?.name ?? null,
-    restaurantHref: log.restaurant ? `/admin/restaurants/${log.restaurant.id}` : null,
+    restaurantHref: log.restaurant ? "/admin/restaurants/" + log.restaurant.id : null,
     severity: getSeverity(log.action),
     type: getActivityType(log.entityType, log.action),
   }));
 
   return (
-    <div className="mx-auto w-full max-w-[1200px] space-y-10">
+    <>
       <FlashBanner message={flash.flashMessage} type={flash.flashType} />
-
-      <section className="flex flex-wrap items-end justify-between gap-5">
-        <div>
-          <div className="flex items-center gap-2 text-sm font-medium text-primary">
-            <span className="size-2 animate-pulse rounded-full bg-primary" />
-            کنترل زنده پلتفرم
-          </div>
-          <h1 className="mt-3 text-3xl font-semibold tracking-tight text-foreground">مرکز فرمان مدیریت</h1>
-          <p className="mt-3 max-w-2xl text-sm leading-7 text-muted-foreground">
-            وضعیت کسب‌وکار، صف تصمیم‌ها و سلامت سرویس‌ها را از یک نمای عملیاتی مدیریت کنید.
-          </p>
-        </div>
-        <div className="flex gap-2">
-          <Button asChild className="rounded-xl bg-primary text-white hover:opacity-90">
-            <Link href="/admin/restaurants">مدیریت عملیات</Link>
-          </Button>
-          <Button asChild className="rounded-xl" variant="outline">
-            <Link href="/admin/settings">تنظیمات سیستم</Link>
-          </Button>
-        </div>
-      </section>
-
-      <section>
-        <SectionHeading
-          eyebrow="Overview"
-          title="شاخص‌های تصمیم‌گیری"
-          description="چهار عددی که اکنون به توجه مدیر نیاز دارند."
-        />
-        <div className="mt-5 grid gap-4 md:grid-cols-2 xl:grid-cols-4">
-          <KpiCard
-            href="/admin/restaurants?status=ACTIVE"
-            icon={Building2}
-            label="رستوران‌های فعال"
-            value={formatLocalizedNumber(activeRestaurants)}
-          />
-          <KpiCard
-            href="/admin/payments?status=SUCCEEDED"
-            icon={CircleDollarSign}
-            label="درآمد ماه جاری"
-            value={formatMoneyFromMinorUnits(monthlyRevenue._sum.amountInCents ?? 0)}
-          />
-          <KpiCard
-            href="/admin/payments?status=FAILED"
-            icon={CreditCard}
-            label="پرداخت‌های ناموفق"
-            tone={failedPaymentsCount ? "danger" : "default"}
-            value={formatLocalizedNumber(failedPaymentsCount)}
-          />
-          <KpiCard
-            href="#action-center"
-            icon={ShieldAlert}
-            label="اقدامات در انتظار"
-            tone={pendingActions ? "warning" : "default"}
-            value={formatLocalizedNumber(pendingActions)}
-          />
-        </div>
-      </section>
-
-      <section className="scroll-mt-24" id="action-center">
-        <div className="rounded-xl border border-primary/15 bg-card shadow-md">
-          <div className="flex flex-wrap items-center justify-between gap-4 border-b border-border px-5 py-5 sm:px-6">
-            <div>
-              <div className="flex items-center gap-2">
-                <span className="grid size-8 place-items-center rounded-lg bg-primary/10 text-primary">
-                  <Activity className="size-4" />
-                </span>
-                <h2 className="text-lg font-semibold">Admin Action Queue</h2>
-              </div>
-              <p className="mt-2 text-sm text-muted-foreground">مهم‌ترین تصمیم‌های عملیاتی، مرتب‌شده بر اساس فوریت</p>
-            </div>
-            <Badge className="bg-primary text-white">{formatLocalizedNumber(pendingActions)} مورد باز</Badge>
-          </div>
-          <div className="divide-y divide-black/[0.06]">
+      <DashboardOverview
+        action={{ href: "/admin/restaurants", label: "مدیریت رستوران‌ها", icon: Store }}
+        chartTitle="درآمد اشتراک‌ها"
+        date={dates.label}
+        dateTime={dates.todayKey}
+        description="وضعیت رستوران‌ها، درآمد اشتراک‌ها و موارد نیازمند پیگیری را یک‌جا ببینید."
+        followupAnchor="#action-center"
+        followups={[
+          { label: "پرداخت ناموفق", detail: "نیازمند بررسی تراکنش", count: failedPaymentsCount, tone: "bad", icon: CreditCard, href: "/admin/payments?status=FAILED" },
+          { label: "اشتراک معوق", detail: "مهلت تمدید گذشته است", count: overdueCount, tone: "warn", icon: CalendarClock, href: "#action-center" },
+          { label: "حساب بدون دسترسی", detail: "هنوز به رستورانی متصل نیست", count: noAccessCount, tone: "neutral", icon: UserRound, href: "#action-center" },
+        ]}
+        metrics={[
+          { label: "رستوران‌های فعال", value: formatLocalizedNumber(activeRestaurants), note: formatLocalizedNumber(newThisMonth) + " رستوران تازه در " + dates.monthName, positive: newThisMonth > 0, tone: "brand", icon: Store, href: "/admin/restaurants?status=ACTIVE" },
+          { label: "درآمد " + dates.monthName, value: monthlyRevenue.value, unit: monthlyRevenue.unit, note: monthlyRevenue.otherAmounts.join("، ") || "از اشتراک‌های موفق این ماه", tone: "brand", icon: CircleDollarSign, href: "/admin/payments?status=SUCCEEDED" },
+          { label: "پرداخت‌های ناموفق", value: formatLocalizedNumber(failedToday), note: "۲۴ ساعت گذشته", tone: "bad", icon: CreditCard, href: "/admin/payments?status=FAILED" },
+          { label: "موارد باز", value: formatLocalizedNumber(pendingActions), note: formatLocalizedNumber(failedPaymentsCount) + " پرداخت برای بررسی", tone: "warn", icon: ListChecks, href: "#action-center" },
+        ]}
+        recent={{
+          title: "رستوران‌های اخیر", columns: ["رستوران", "پلن", "زمان ثبت", "وضعیت"],
+          empty: "هنوز رستورانی ثبت نشده است.",
+          link: { href: "/admin/restaurants", label: "همهٔ رستوران‌ها" },
+          rows: restaurantDirectory.map((restaurant) => ({
+            id: restaurant.id, label: restaurant.name, caption: restaurant.slug,
+            detail: restaurant.subscriptions[0]?.plan.name ?? "بدون اشتراک",
+            date: dates.dateTime(restaurant.createdAt), status: formatDisplayLabel(restaurant.status),
+            tone: restaurant.status === "ACTIVE" ? "good" : restaurant.status === "SUSPENDED" ? "warn" : "neutral",
+            href: "/admin/restaurants/" + restaurant.id, icon: Store,
+          })),
+        }}
+        series={dashboardRevenueSeries(subscriptionPayments, dates, monthlyRevenue.currency)}
+        title="داشبورد مدیریت"
+      >
+        <DashboardDetails id="action-center" title="صف کامل رسیدگی">
+          <div className="divide-y divide-border">
             {recentRestaurants.map((restaurant) => (
               <QueueRow
                 key={`restaurant-${restaurant.id}`}
-                description={`ثبت‌شده در ${formatLocalizedDateTime(restaurant.createdAt)} · وضعیت فعلی ${restaurant.status}`}
+                description={`ثبت‌شده در ${formatLocalizedDateTime(restaurant.createdAt)} · وضعیت فعلی ${formatDisplayLabel(restaurant.status)}`}
                 icon={Building2}
                 priority="info"
                 title={`بررسی رستوران جدید: ${restaurant.name}`}
@@ -244,7 +187,7 @@ export default async function AdminOverviewPage({
                   <input name="id" type="hidden" value={restaurant.id} />
                   <input name="status" type="hidden" value="ACTIVE" />
                   <input name="returnTo" type="hidden" value="/admin" />
-                  <Button className="bg-primary text-white hover:opacity-90" size="sm" type="submit">
+                  <Button className="bg-primary text-primary-foreground hover:opacity-90" size="sm" type="submit">
                     <Check className="size-3.5" />
                     تأیید
                   </Button>
@@ -272,12 +215,12 @@ export default async function AdminOverviewPage({
                 description={`${payment.restaurant.name} · ${formatMoneyFromMinorUnits(payment.amountInCents, { currency: payment.currency })} · ${payment.failureReason ?? "علت ثبت نشده"}`}
                 icon={CreditCard}
                 priority="critical"
-                title="پرداخت ناموفق؛ نیازمند بررسی یا retry"
+                title="پرداخت ناموفق؛ نیازمند بررسی"
               >
                 <Button asChild size="sm" variant="outline">
                   <Link href={`/admin/payments?q=${payment.id}`}>بررسی پرداخت</Link>
                 </Button>
-                <Button asChild className="bg-foreground text-white hover:opacity-90" size="sm">
+                <Button asChild className="bg-foreground text-background hover:opacity-90" size="sm">
                   <Link href={`/admin/restaurants/${payment.restaurant.id}`}>رستوران</Link>
                 </Button>
               </QueueRow>
@@ -324,110 +267,107 @@ export default async function AdminOverviewPage({
               </div>
             ) : null}
           </div>
-        </div>
-      </section>
-
-      <section>
-        <SectionHeading
-          eyebrow="Smart widgets"
-          title="روندهای کلیدی"
-          description="نمای فشرده هفت روز اخیر برای تشخیص تغییرات مهم."
-        />
-        <div className="mt-5 grid gap-4 lg:grid-cols-2 xl:grid-cols-4">
-          <TrendWidget
-            description="پرداخت‌های موفق در ۷ روز اخیر"
-            formatValue={(value) => formatMoneyFromMinorUnits(value)}
-            series={revenueSeries}
-            title="روند درآمد"
-          />
-          <TrendWidget
-            description="رستوران‌های اضافه‌شده در ۷ روز اخیر"
-            series={restaurantSeries}
-            title="رشد رستوران"
-          />
-          <GaugeWidget
-            description={`${formatLocalizedNumber(successfulPayments.length)} پرداخت موفق از ${formatLocalizedNumber(paymentsForWidgets.length)}`}
-            title="نرخ موفقیت پرداخت"
-            value={paymentSuccessRate}
-          />
-          <RatioWidget
-            active={activeRestaurants}
-            inactive={suspendedRestaurants}
-            title="فعال در برابر غیرفعال"
-          />
-        </div>
-      </section>
-
-      <section className="grid gap-5 xl:grid-cols-[1.2fr_0.8fr]">
-        <div className="rounded-xl border border-border bg-card p-5 shadow-sm sm:p-6">
-          <SectionHeading
-            eyebrow="Activity feed"
-            title="فعالیت‌های اخیر"
-            description="فیلتر، بررسی جزئیات و دسترسی به اقدام مرتبط."
-          />
-          <ActivityFeed items={activityItems} />
-        </div>
-
-        <div className="space-y-5">
-          <div className="rounded-xl border border-border bg-card p-5 shadow-sm sm:p-6">
-            <SectionHeading
-              eyebrow="Risk & alerts"
-              title="ریسک‌های فعال"
-              description="هشدارهای واقعی ثبت‌شده برای مدیر کل."
-            />
-            <div className="mt-5 space-y-3">
-              {recentNotifications.slice(0, 6).map((notification) => (
-                <AlertRow
-                  key={notification.id}
-                  description={notification.message}
-                  severity={
-                    notification.type === "ERROR"
-                      ? "critical"
-                      : notification.type === "WARNING"
-                        ? "warning"
-                        : "info"
-                  }
-                  title={notification.title}
+        </DashboardDetails>
+        <DashboardDetails title="فعالیت‌ها و سلامت پلتفرم">
+          <div className="space-y-8">
+            <section>
+              <SectionHeading
+                eyebrow="عملکرد"
+                title="روندهای کلیدی"
+                description="نمای فشرده هفت روز اخیر برای تشخیص تغییرات مهم."
+              />
+              <div className="mt-5 grid gap-4 lg:grid-cols-2 xl:grid-cols-3">
+                <TrendWidget
+                  description="رستوران‌های اضافه‌شده در ۷ روز اخیر"
+                  series={restaurantSeries}
+                  title="رشد رستوران"
                 />
-              ))}
-              {recentNotifications.length === 0 ? (
-                <AlertRow description="در ۲۴ ساعت اخیر هشدار مدیریتی ثبت نشده است." severity="info" title="وضعیت پایدار" />
-              ) : null}
-            </div>
-          </div>
-        </div>
-      </section>
+                <GaugeWidget
+                  description={`${formatLocalizedNumber(successfulPayments)} پرداخت موفق از ${formatLocalizedNumber(totalPayments)}`}
+                  title="نرخ موفقیت پرداخت"
+                  value={paymentSuccessRate}
+                />
+                <RatioWidget
+                  active={activeRestaurants}
+                  inactive={suspendedRestaurants}
+                  title="فعال در برابر غیرفعال"
+                />
+              </div>
+            </section>
 
-      <section>
-        <SectionHeading
-          eyebrow="System health"
-          title="سلامت سیستم"
-          description="سیگنال‌های قابل اندازه‌گیری بدون افزودن telemetry یا سرویس backend جدید."
-        />
-        <div className="mt-5 grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
-          <HealthMetric
-            icon={Gauge}
-            label="Admin data latency"
-            status={queryLatency < 800 ? "سالم" : "کند"}
-            value={`${formatLocalizedNumber(queryLatency)} ms`}
-          />
-          <HealthMetric icon={Radio} label="SSE channels" status="پیکربندی‌شده" value="۲ endpoint" />
-          <HealthMetric
-            icon={Database}
-            label="Redis"
-            status={process.env.REDIS_URL ? "متصل" : "پیکربندی نشده"}
-            value={process.env.REDIS_URL ? "Online" : "N/A"}
-          />
-          <HealthMetric
-            icon={AlertTriangle}
-            label="Alert error rate"
-            status={alertErrorRate > 20 ? "نیازمند بررسی" : "عادی"}
-            value={`${formatLocalizedNumber(alertErrorRate)}٪`}
-          />
-          <HealthMetric icon={Users} label="Active sessions" status="Stateless JWT" value="Telemetry ندارد" />
-        </div>
-      </section>
-    </div>
+            <section className="grid gap-5 xl:grid-cols-[1.2fr_0.8fr]">
+              <div className="rounded-xl border border-border bg-card p-5 shadow-sm sm:p-6">
+                <SectionHeading
+                  eyebrow="فعالیت‌ها"
+                  title="فعالیت‌های اخیر"
+                  description="فیلتر، بررسی جزئیات و دسترسی به اقدام مرتبط."
+                />
+                <ActivityFeed items={activityItems} />
+              </div>
+
+              <div className="space-y-5">
+                <div className="rounded-xl border border-border bg-card p-5 shadow-sm sm:p-6">
+                  <SectionHeading
+                    eyebrow="هشدارها"
+                    title="ریسک‌های فعال"
+                    description="هشدارهای واقعی ثبت‌شده برای مدیر کل."
+                  />
+                  <div className="mt-5 space-y-3">
+                    {recentNotifications.slice(0, 6).map((notification) => (
+                      <AlertRow
+                        key={notification.id}
+                        description={notification.message}
+                        severity={
+                          notification.type === "ERROR"
+                            ? "critical"
+                            : notification.type === "WARNING"
+                              ? "warning"
+                              : "info"
+                        }
+                        title={notification.title}
+                      />
+                    ))}
+                    {recentNotifications.length === 0 ? (
+                      <AlertRow description="در ۲۴ ساعت اخیر هشدار مدیریتی ثبت نشده است." severity="info" title="وضعیت پایدار" />
+                    ) : null}
+                  </div>
+                </div>
+              </div>
+            </section>
+
+            <section>
+              <SectionHeading
+                eyebrow="زیرساخت"
+                title="سلامت سیستم"
+                description="سیگنال‌های قابل اندازه‌گیری بدون افزودن telemetry یا سرویس backend جدید."
+              />
+              <div className="mt-5 grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
+                <HealthMetric
+                  icon={Gauge}
+                  label="Admin data latency"
+                  status={queryLatency < 800 ? "سالم" : "کند"}
+                  value={`${formatLocalizedNumber(queryLatency)} ms`}
+                />
+                <HealthMetric icon={Radio} label="SSE channels" status="پیکربندی‌شده" value="۲ endpoint" />
+                <HealthMetric
+                  icon={Database}
+                  label="Redis"
+                  status={process.env.REDIS_URL ? "متصل" : "پیکربندی نشده"}
+                  value={process.env.REDIS_URL ? "Online" : "N/A"}
+                />
+                <HealthMetric
+                  icon={AlertTriangle}
+                  label="Alert error rate"
+                  status={alertErrorRate > 20 ? "نیازمند بررسی" : "عادی"}
+                  value={`${formatLocalizedNumber(alertErrorRate)}٪`}
+                />
+                <HealthMetric icon={Users} label="Active sessions" status="Stateless JWT" value="Telemetry ندارد" />
+              </div>
+            </section>
+          </div>
+        </DashboardDetails>
+      </DashboardOverview>
+    </>
   );
 }
 
@@ -449,43 +389,6 @@ function SectionHeading({
   );
 }
 
-function KpiCard({
-  href,
-  icon: Icon,
-  label,
-  tone = "default",
-  value,
-}: {
-  href: string;
-  icon: typeof Building2;
-  label: string;
-  tone?: "default" | "warning" | "danger";
-  value: string;
-}) {
-  return (
-    <Link
-      className="group rounded-xl border border-border bg-card p-5 shadow-sm transition-all hover:-translate-y-0.5 hover:border-primary/25 hover:shadow-md"
-      href={href}
-    >
-      <div className="flex items-start justify-between gap-3">
-        <span
-          className={cn(
-            "grid size-10 place-items-center rounded-xl",
-            tone === "default" && "bg-primary/10 text-primary",
-            tone === "warning" && "bg-amber-50 text-amber-600",
-            tone === "danger" && "bg-red-50 text-red-600",
-          )}
-        >
-          <Icon className="size-4" />
-        </span>
-        <ArrowUpLeft className="size-4 text-muted-foreground/50 transition-colors group-hover:text-primary" />
-      </div>
-      <p className="mt-6 text-2xl font-semibold tracking-tight text-foreground">{value}</p>
-      <p className="mt-1.5 text-sm text-muted-foreground">{label}</p>
-    </Link>
-  );
-}
-
 function QueueRow({
   children,
   description,
@@ -504,8 +407,8 @@ function QueueRow({
       <span
         className={cn(
           "grid size-10 shrink-0 place-items-center rounded-xl",
-          priority === "critical" && "bg-red-50 text-red-600",
-          priority === "warning" && "bg-amber-50 text-amber-600",
+          priority === "critical" && "bg-destructive-muted text-destructive",
+          priority === "warning" && "bg-warning-muted text-warning",
           priority === "info" && "bg-muted text-muted-foreground",
         )}
       >
@@ -639,8 +542,8 @@ function AlertRow({
     <div
       className={cn(
         "rounded-xl border p-4",
-        severity === "critical" && "border-red-100 bg-red-50/70",
-        severity === "warning" && "border-amber-100 bg-amber-50/70",
+        severity === "critical" && "border-destructive-border bg-destructive-muted/70",
+        severity === "warning" && "border-warning-border bg-warning-muted/70",
         severity === "info" && "border-border bg-muted/40",
       )}
     >
@@ -648,8 +551,8 @@ function AlertRow({
         <span
           className={cn(
             "mt-1 size-2 shrink-0 rounded-full",
-            severity === "critical" && "bg-red-500",
-            severity === "warning" && "bg-amber-500",
+            severity === "critical" && "bg-destructive",
+            severity === "warning" && "bg-warning",
             severity === "info" && "bg-muted-foreground",
           )}
         />
@@ -668,20 +571,20 @@ function HealthMetric({
   status,
   value,
 }: {
-  icon: typeof Server;
+  icon: LucideIcon;
   label: string;
   status: string;
   value: string;
 }) {
   return (
-    <div className="rounded-xl border border-border bg-foreground p-5 text-background shadow-md">
+    <div className="rounded-xl border bg-card p-5 text-card-foreground shadow-md">
       <div className="flex items-center justify-between">
         <Icon className="size-4 text-primary" />
         <span className="size-1.5 animate-pulse rounded-full bg-primary" />
       </div>
       <p className="mt-6 text-lg font-semibold">{value}</p>
-      <p className="mt-1 text-xs text-white/50">{label}</p>
-      <p className="mt-4 border-t border-white/10 pt-3 text-[11px] text-white/65">{status}</p>
+      <p className="mt-1 text-xs text-muted-foreground">{label}</p>
+      <p className="mt-4 border-t pt-3 text-[11px] text-muted-foreground">{status}</p>
     </div>
   );
 }

@@ -31,7 +31,7 @@ export function RestaurantLaunchCard({ progress }: { progress: Awaited<ReturnTyp
                 <div className="min-w-0 flex-1">
                   <p className="flex flex-wrap items-center gap-2 text-sm font-semibold">{step.label}
                     <span className="inline-flex items-center gap-1 text-xs font-medium text-muted-foreground">
-                      {step.state === "ready" ? <Check aria-hidden="true" className="size-3.5 text-emerald-700" /> : step.state === "blocked" ? <CircleAlert aria-hidden="true" className="size-3.5 text-amber-700" /> : null}
+                      {step.state === "ready" ? <Check aria-hidden="true" className="size-3.5 text-success" /> : step.state === "blocked" ? <CircleAlert aria-hidden="true" className="size-3.5 text-warning" /> : null}
                       {status[step.state]}
                     </span>
                   </p>

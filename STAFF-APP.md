@@ -1,4 +1,4 @@
-# میزینو همراه؛ اپ مستقل مدیر و گارسون
+# سرویلا همراه؛ اپ مستقل مدیر و گارسون
 
 اپ در `apps/staff-app` پروژه، وابستگی‌ها، رابط و خروجی مستقل دارد. Android با
 Capacitor رابط ساخته‌شده را داخل APK نگه می‌دارد؛ `server.url` تنظیم نشده است.
@@ -13,7 +13,7 @@ migration تازه‌ای برای اپ اضافه نشده. حساب‌ها، �
 
 ## اجرای محلی
 
-PostgreSQL و Redis میزینو را با `docker compose up -d --wait` اجرا کنید. در دو ترمینال از ریشه مخزن:
+PostgreSQL و Redis سرویلا را با `docker compose up -d --wait` اجرا کنید. در دو ترمینال از ریشه مخزن:
 
 ```powershell
 npm run dev:lan
@@ -77,7 +77,7 @@ JDK همراه Android Studio خودکار پیدا می‌شود؛ در غیر 
 npm run android:apk:local
 ```
 
-خروجی امضاشده آزمایشی `output/android/mizino-companion-local-debug.apk` است؛
+خروجی امضاشده آزمایشی `output/android/servila-companion-local-debug.apk` است؛
 HTTP محلی را می‌پذیرد. رابط از داخل خود APK باز می‌شود و فقط JSON از سرور می‌آید.
 حداقل Android 7 (API 24) است. آدرس سرور در فرم ورود قابل تنظیم است.
 
@@ -93,7 +93,7 @@ $env:ANDROID_KEY_PASSWORD = 'your-key-password'
 npm run android:apk -- -ServerUrl 'https://api.example.com' -KeystorePath 'C:\secure\mizino.jks' -KeyAlias 'mizino'
 ```
 
-Release فقط HTTPS می‌پذیرد و `mizino-companion-release.apk` تولید می‌کند. کلید
+Release فقط HTTPS می‌پذیرد و `servila-companion-release.apk` تولید می‌کند. کلید
 debug در `output/android/debug.keystore` حفظ می‌شود تا به‌روزرسانی امضا یکسان
 داشته باشد. کلید و رمزها را commit نکنید. اسکریپت امضا، فایل‌های رابط داخل APK
 و hash خروجی را بررسی می‌کند و فایل JSON مشخصات ساخت می‌نویسد.

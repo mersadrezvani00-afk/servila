@@ -11,6 +11,7 @@ import {
   defaultPublicMenuAppearance,
   extractThemeCustomCss,
   getPublicMenuBackgroundStyle,
+  getPublicMenuColors,
   publicMenuBackgroundPatternOptions,
   publicMenuCardStyleOptions,
   publicMenuColorModeOptions,
@@ -18,6 +19,7 @@ import {
   publicMenuLayoutDensityOptions,
   publicMenuRadiusStyleOptions,
   radiusStyleToValue,
+  servilaMenuColors,
   type PublicMenuCardStyle,
   type PublicMenuBackgroundPattern,
   type PublicMenuColorMode,
@@ -84,11 +86,11 @@ function initialState(theme: RestaurantThemeRecord): ThemeDesignerState {
   };
 
   return {
-    primaryColor: theme?.primaryColor ?? "#16a34a",
-    secondaryColor: theme?.secondaryColor ?? "#f5f1e8",
-    accentColor: theme?.accentColor ?? "#f59e0b",
-    backgroundColor: theme?.backgroundColor ?? "#ffffff",
-    textColor: theme?.textColor ?? "#111827",
+    primaryColor: theme?.primaryColor ?? servilaMenuColors.primaryColor,
+    secondaryColor: theme?.secondaryColor ?? servilaMenuColors.secondaryColor,
+    accentColor: theme?.accentColor ?? servilaMenuColors.accentColor,
+    backgroundColor: theme?.backgroundColor ?? servilaMenuColors.backgroundColor,
+    textColor: theme?.textColor ?? servilaMenuColors.textColor,
     fontFamily: theme?.fontFamily ?? "Inter",
     layoutDensity: appearance.layoutDensity,
     cardStyle: appearance.cardStyle,
@@ -114,15 +116,12 @@ export function ThemeDesignerFields({ theme, fonts }: ThemeDesignerFieldsProps) 
     return [{ name: state.fontFamily, label: state.fontFamily, woff2Url: null }, ...fonts];
   }, [fonts, state.fontFamily]);
   const borderRadius = useMemo(() => radiusStyleToValue(state.radiusStyle), [state.radiusStyle]);
-  const dark = state.colorMode === "dark" || (state.colorMode === "auto" && systemDark);
-  const previewBackground = dark ? `color-mix(in srgb, ${state.backgroundColor} 12%, ${state.textColor})` : state.backgroundColor;
-  const previewText = dark ? `color-mix(in srgb, ${state.textColor} 12%, ${state.backgroundColor})` : state.textColor;
-  const previewSecondary = dark ? `color-mix(in srgb, ${state.secondaryColor} 18%, ${previewBackground})` : state.secondaryColor;
-  const previewPanel = dark ? `color-mix(in srgb, ${previewSecondary} 78%, ${previewBackground})` : previewSecondary;
+  const preferDark = state.colorMode === "dark" || (state.colorMode === "auto" && systemDark);
+  const { background: previewBackground, text: previewText, surface: previewPanel } = getPublicMenuColors(state, preferDark);
   const previewRadius = state.radiusStyle === "pill" ? "2rem" : borderRadius;
   const previewBorder = `color-mix(in srgb, ${state.primaryColor} 18%, transparent)`;
   const previewSpacing = state.layoutDensity === "compact" ? 12 : state.layoutDensity === "spacious" ? 24 : 18;
-  const illustrationColor = /^#[\da-f]{6}$/i.test(state.primaryColor) ? state.primaryColor : "#e75c00";
+  const illustrationColor = /^#[\da-f]{6}$/i.test(state.primaryColor) ? state.primaryColor : servilaMenuColors.primaryColor;
   const previewImage = `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="480" height="300" viewBox="0 0 480 300"><rect width="480" height="300" fill="${illustrationColor}"/><g fill="white"><ellipse cx="224" cy="244" rx="104" ry="12" opacity=".2"/><path d="M146 107h148v71a61 61 0 0 1-61 61h-26a61 61 0 0 1-61-61z" opacity=".9"/><path d="M292 122h15a30 30 0 0 1 0 60h-15" fill="none" stroke="white" stroke-width="14"/><ellipse cx="220" cy="107" rx="74" ry="18" opacity=".65"/><path d="M197 83c-26-25 24-23 0-48m48 48c-26-25 24-23 0-48" fill="none" stroke="white" stroke-width="6" opacity=".5"/></g></svg>`)}`;
 
   function setField<Key extends keyof ThemeDesignerState>(key: Key, value: ThemeDesignerState[Key]) {

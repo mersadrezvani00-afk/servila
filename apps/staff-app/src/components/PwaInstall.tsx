@@ -17,5 +17,5 @@ export function PwaInstall() {
     return () => { window.removeEventListener("beforeinstallprompt", capture); window.removeEventListener("appinstalled", complete); };
   }, []);
   if (installed || !ios && !prompt) return null;
-  return <aside className="install-banner" aria-label="نصب اپ"><p>{ios ? "برای نصب در آیفون، در Safari گزینه Share و سپس Add to Home Screen را بزنید." : "میزینو همراه را روی دستگاه خود نصب کنید."}</p>{prompt ? <Button tone="secondary" onClick={async () => { await prompt.prompt(); await prompt.userChoice; setPrompt(null); }}><Download aria-hidden="true" size={18} />نصب اپ</Button> : null}</aside>;
+  return <aside className="install-banner" aria-label="نصب اپ"><p>{ios ? "برای نصب در آیفون، در Safari گزینه Share و سپس Add to Home Screen را بزنید." : "سرویلا همراه را روی دستگاه خود نصب کنید."}</p>{prompt ? <Button tone="secondary" onClick={async () => { await prompt.prompt(); await prompt.userChoice; setPrompt(null); }}><Download aria-hidden="true" size={18} />نصب اپ</Button> : null}</aside>;
 }

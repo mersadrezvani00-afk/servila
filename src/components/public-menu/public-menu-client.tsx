@@ -46,7 +46,7 @@ import { defaultRestaurantOperations, quoteDelivery } from "@/lib/restaurant-ope
 import { makeModifierCartLine, mergeModifierCartLine, modifierStartingPrice, reviewModifierCart, type ModifierCartLine, type ModifierSelection } from "@/lib/menu-modifiers";
 import { useCustomerAccount } from "@/components/public-menu/customer-account-panel";
 import { rewardDiscount, rewardDescription } from "@/lib/customer-account-options";
-import { getPublicMenuBackgroundStyle } from "@/lib/theme-options";
+import { getPublicMenuBackgroundStyle, getPublicMenuColors } from "@/lib/theme-options";
 import { useToast } from "@/components/ui/toast-provider";
 import { formatLocalizedNumber } from "@/lib/localization";
 import { menuCopy, menuMoney, menuUrlInLanguage } from "@/lib/guest-menu-copy";
@@ -408,7 +408,7 @@ export function PublicMenuClient({
     };
   }, []);
 
-  const dark =
+  const preferDark =
     theme.colorMode === "dark" ||
     (theme.colorMode === "auto" && systemPrefersDark);
   const density = theme.layoutDensity ?? "default";
@@ -417,24 +417,13 @@ export function PublicMenuClient({
     theme.radiusStyle === "pill" ? "2rem" : theme.borderRadius;
   const buttonRadius =
     theme.radiusStyle === "pill" ? "999px" : theme.borderRadius;
-  const effectiveBackground = dark
-    ? `color-mix(in srgb, ${theme.backgroundColor} 12%, ${theme.textColor})`
-    : theme.backgroundColor;
-  const effectiveText = dark
-    ? `color-mix(in srgb, ${theme.textColor} 12%, ${theme.backgroundColor})`
-    : theme.textColor;
-  const effectiveSecondary = dark
-    ? `color-mix(in srgb, ${theme.secondaryColor} 18%, ${effectiveBackground})`
-    : theme.secondaryColor;
-  const surface = dark
-    ? `color-mix(in srgb, ${effectiveSecondary} 78%, ${effectiveBackground})`
-    : effectiveSecondary;
+  const { background: effectiveBackground, text: effectiveText, surface, dark } = getPublicMenuColors(theme, preferDark);
   const elevatedSurface = `color-mix(in srgb, ${surface} 90%, ${effectiveText} 10%)`;
   const mutedText = `color-mix(in srgb, ${effectiveText} 62%, transparent)`;
   const subtleText = `color-mix(in srgb, ${effectiveText} 45%, transparent)`;
   const border = `color-mix(in srgb, ${theme.primaryColor} 18%, transparent)`;
   const subtleBorder = `color-mix(in srgb, ${effectiveText} 10%, transparent)`;
-  const shadow = `0 22px 65px ${withAlpha(theme.textColor, dark ? "24" : "12")}`;
+  const shadow = `0 22px 65px ${dark ? "rgb(0 0 0 / 0.28)" : withAlpha(theme.textColor, "12")}`;
   const pageStyle = {
     ...getPublicMenuBackgroundStyle(theme.backgroundPattern, theme.primaryColor),
     "--menu-accent": theme.primaryColor,
@@ -446,6 +435,7 @@ export function PublicMenuClient({
     "--menu-text": effectiveText,
     backgroundColor: effectiveBackground,
     color: effectiveText,
+    colorScheme: dark ? "dark" : "light",
     fontFamily: theme.fontFamily,
   } as CSSProperties;
   const panelStyle: CSSProperties = {
@@ -912,7 +902,7 @@ export function PublicMenuClient({
             style={{
               ...panelStyle,
               backgroundColor: `color-mix(in srgb, ${surface} 88%, transparent)`,
-              boxShadow: `0 12px 35px ${withAlpha(theme.textColor, dark ? "18" : "0D")}`,
+              boxShadow: `0 12px 35px ${dark ? "rgb(0 0 0 / 0.18)" : withAlpha(theme.textColor, "0D")}`,
             }}
           >
             <div className="flex items-center gap-2">

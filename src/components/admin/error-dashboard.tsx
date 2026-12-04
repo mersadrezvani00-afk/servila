@@ -256,7 +256,7 @@ export function ErrorDashboard({
           <Bug className="size-5 text-primary" />
         </div>
         <div className="overflow-x-auto">
-          <table className="min-w-full divide-y divide-black/[0.06] text-right">
+          <table className="min-w-full divide-y divide-border text-right">
             <thead className="bg-muted/40 text-xs text-muted-foreground">
               <tr>
                 {[
@@ -275,7 +275,7 @@ export function ErrorDashboard({
                 ))}
               </tr>
             </thead>
-            <tbody className="divide-y divide-black/[0.06]">
+            <tbody className="divide-y divide-border">
               {filteredGroups.length ? (
                 filteredGroups.map((entry) => (
                   <tr
@@ -457,7 +457,7 @@ function ErrorDetailDrawer({
 
           <div className="mt-8">
             <h3 className="text-sm font-semibold">Trace IDها</h3>
-            <div className="mt-3 divide-y divide-black/[0.06] rounded-xl border border-border">
+            <div className="mt-3 divide-y divide-border rounded-xl border border-border">
               {entry.traceIds.map((traceId) => (
                 <button
                   className="flex w-full items-center justify-between gap-3 px-4 py-3 text-left font-mono text-xs hover:bg-muted/40"
@@ -476,7 +476,7 @@ function ErrorDetailDrawer({
 
           <div className="mt-8">
             <h3 className="text-sm font-semibold">تاریخچه رخداد</h3>
-            <div className="mt-3 divide-y divide-black/[0.06] rounded-xl border border-border">
+            <div className="mt-3 divide-y divide-border rounded-xl border border-border">
               {entry.history.map((timestamp, index) => (
                 <div
                   className="flex items-center justify-between gap-3 px-4 py-3 text-xs"
@@ -536,10 +536,10 @@ function HealthBadge({
     <span
       className={cn(
         "rounded-full border px-2.5 py-1 text-[10px] font-semibold",
-        status === "OK" && "border-emerald-200 bg-emerald-50 text-emerald-700",
+        status === "OK" && "border-success-border bg-success-muted text-success",
         status === "DEGRADED" &&
-          "border-amber-200 bg-amber-50 text-amber-700",
-        status === "DOWN" && "border-red-200 bg-red-50 text-red-700",
+          "border-warning-border bg-warning-muted text-warning",
+        status === "DOWN" && "border-destructive-border bg-destructive-muted text-destructive",
       )}
     >
       {status}
@@ -560,12 +560,12 @@ function SeverityBadge({ severity }: { severity: ErrorGroup["severity"] }) {
     <span
       className={cn(
         "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-semibold",
-        severity === "LOW" && "border-slate-200 bg-slate-50 text-slate-600",
+        severity === "LOW" && "border-border bg-muted text-muted-foreground",
         severity === "MEDIUM" &&
-          "border-amber-200 bg-amber-50 text-amber-700",
+          "border-warning-border bg-warning-muted text-warning",
         severity === "HIGH" &&
-          "border-orange-200 bg-orange-50 text-orange-700",
-        severity === "CRITICAL" && "border-red-200 bg-red-50 text-red-700",
+          "border-primary/35 bg-accent text-accent-foreground",
+        severity === "CRITICAL" && "border-destructive-border bg-destructive-muted text-destructive",
       )}
     >
       <AlertTriangle className="size-3" />

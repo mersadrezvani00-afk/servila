@@ -132,7 +132,7 @@ export default async function AdminRestaurantDetailPage({
         </div>
 
         {warnings.length > 0 ? (
-          <div className="rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-800">
+          <div className="rounded-2xl border border-warning-border bg-warning-muted p-4 text-sm text-warning">
             Plan limit warning: {warnings.join(" · ")}
           </div>
         ) : null}

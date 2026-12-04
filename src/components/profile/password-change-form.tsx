@@ -89,7 +89,7 @@ export function PasswordChangeForm() {
       />
 
       {state.message && !state.success && !pending ? (
-        <p className="rounded-xl border border-red-100 bg-red-50 px-4 py-3 text-sm text-red-700" role="alert">
+        <p className="rounded-xl border border-destructive-border bg-destructive-muted px-4 py-3 text-sm text-destructive" role="alert">
           {state.message}
         </p>
       ) : null}
@@ -141,7 +141,7 @@ function PasswordInput({
           autoComplete={name === "currentPassword" ? "current-password" : "new-password"}
           className={cn(
             "h-11 px-10 shadow-none",
-            error && "border-red-300 focus-visible:border-red-400 focus-visible:ring-red-100",
+            error && "border-destructive-border focus-visible:border-destructive focus-visible:ring-destructive/25",
           )}
           id={name}
           maxLength={72}
@@ -158,7 +158,7 @@ function PasswordInput({
           {visible ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
         </button>
       </div>
-      {error ? <p className="text-xs text-red-600" id={`${name}-error`}>{error}</p> : null}
+      {error ? <p className="text-xs text-destructive" id={`${name}-error`}>{error}</p> : null}
     </div>
   );
 }

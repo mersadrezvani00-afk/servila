@@ -82,8 +82,8 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
             <div
               className={cn(
                 "pointer-events-auto flex items-start gap-3 rounded-xl border bg-background/95 p-4 text-sm shadow-xl backdrop-blur",
-                item.type === "success" && "border-emerald-200",
-                item.type === "error" && "border-red-200",
+                item.type === "success" && "border-success-border",
+                item.type === "error" && "border-destructive-border",
                 item.type === "info" && "border-primary/20",
               )}
               key={item.id}
@@ -92,8 +92,8 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
               <Icon
                 className={cn(
                   "mt-0.5 size-5 shrink-0",
-                  item.type === "success" && "text-emerald-600",
-                  item.type === "error" && "text-red-600",
+                  item.type === "success" && "text-success",
+                  item.type === "error" && "text-destructive",
                   item.type === "info" && "text-primary",
                 )}
               />

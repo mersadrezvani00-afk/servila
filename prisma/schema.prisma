@@ -916,11 +916,11 @@ model PosCashMovement {
 
 model ThemeSetting {
   id              String     @id @default(cuid())
-  primaryColor    String     @default("#16a34a")
-  secondaryColor  String     @default("#f5f1e8")
-  accentColor     String     @default("#f59e0b")
-  backgroundColor String     @default("#ffffff")
-  textColor       String     @default("#111827")
+  primaryColor    String     @default("#fa6744")
+  secondaryColor  String     @default("#272a31")
+  accentColor     String     @default("#b8bcc7")
+  backgroundColor String     @default("#1f2126")
+  textColor       String     @default("#edf0f5")
   fontFamily      String     @default("Inter")
   borderRadius    String     @default("0.75rem")
   customCss       String?
@@ -970,7 +970,7 @@ model Notification {
 
 model PlatformSetting {
   key                   String        @id
-  platformName          String        @default("میزینو")
+  platformName          String        @default("سرویلا")
   supportEmail          String?
   supportPhone          String?
   defaultCurrency       String        @default("USD")

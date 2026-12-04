@@ -8,7 +8,7 @@ import { rewardDescription, type CustomerAccountData } from "@/lib/customer-acco
 import { formatMoneyFromMinorUnits, formatLocalizedNumber, formatLocalizedDate } from "@/lib/localization";
 import { PersianDatePicker } from "@/components/ui/persian-date-picker";
 import type { PublicMenuTheme } from "@/lib/public-menu";
-import { getPublicMenuBackgroundStyle } from "@/lib/theme-options";
+import { getPublicMenuBackgroundStyle, getPublicMenuColors } from "@/lib/theme-options";
 
 export async function customerRequest(slug: string, body?: Record<string, unknown>) {
   let response: Response;
@@ -57,11 +57,8 @@ export function CustomerAccountPanel({ slug, name, currency, locale, theme, retu
   const [systemDark, setSystemDark] = useState(false);
   useEffect(() => { const media = window.matchMedia("(prefers-color-scheme: dark)"); const update = () => setSystemDark(media.matches); update(); media.addEventListener("change", update); return () => media.removeEventListener("change", update); }, []);
   useEffect(() => { if (!cooldown) return; const timer = window.setTimeout(() => setCooldown(cooldown - 1), 1000); return () => window.clearTimeout(timer); }, [cooldown]);
-  const dark = theme.colorMode === "dark" || (theme.colorMode === "auto" && systemDark);
-  const background = dark ? `color-mix(in srgb, ${theme.backgroundColor} 12%, ${theme.textColor})` : theme.backgroundColor;
-  const text = dark ? `color-mix(in srgb, ${theme.textColor} 12%, ${theme.backgroundColor})` : theme.textColor;
-  const secondary = dark ? `color-mix(in srgb, ${theme.secondaryColor} 18%, ${background})` : theme.secondaryColor;
-  const surface = dark ? `color-mix(in srgb, ${secondary} 78%, ${background})` : secondary;
+  const preferDark = theme.colorMode === "dark" || (theme.colorMode === "auto" && systemDark);
+  const { background, text, surface, dark } = getPublicMenuColors(theme, preferDark);
   const border = `color-mix(in srgb, ${theme.primaryColor} 18%, transparent)`;
   const style = {
     ...getPublicMenuBackgroundStyle(theme.backgroundPattern, theme.primaryColor),
@@ -71,7 +68,7 @@ export function CustomerAccountPanel({ slug, name, currency, locale, theme, retu
     "--menu-border": border, "--menu-muted": `color-mix(in srgb, ${text} 72%, transparent)`, "--menu-surface": surface,
     // Existing global border rules read these tokens; scope them to this account only.
     "--border": border, "--input": border, "--primary": theme.primaryColor, "--ring": theme.primaryColor,
-    color: text, backgroundColor: background, fontFamily: theme.fontFamily, accentColor: theme.primaryColor,
+    color: text, backgroundColor: background, colorScheme: dark ? "dark" : "light", fontFamily: theme.fontFamily, accentColor: theme.primaryColor,
   } as CSSProperties;
   const money = (value: number) => formatMoneyFromMinorUnits(value, { currency, locale });
   const number = (value: number) => formatLocalizedNumber(value, { locale });

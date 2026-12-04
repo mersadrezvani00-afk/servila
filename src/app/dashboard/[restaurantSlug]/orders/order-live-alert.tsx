@@ -94,7 +94,7 @@ export function OrderLiveAlert({
       <div className="flex items-center gap-2 text-sm font-medium">
         <span
           className={`size-2.5 rounded-full ${
-            isLive ? "animate-pulse bg-emerald-500" : "bg-amber-500"
+            isLive ? "animate-pulse bg-success" : "bg-warning"
           }`}
         />
         {isLive ? "اتصال زنده سفارش‌ها فعال است" : "در حال اتصال مجدد به سرویس زنده"}
@@ -114,7 +114,7 @@ export function OrderLiveAlert({
           تست صدا
         </Button>
         {soundEnabled && !soundUnlocked ? (
-          <span className="hidden text-xs text-amber-600 lg:inline">برای صدا یک‌بار کلیک کنید</span>
+          <span className="hidden text-xs text-warning lg:inline">برای صدا یک‌بار کلیک کنید</span>
         ) : null}
       </div>
       {message ? (

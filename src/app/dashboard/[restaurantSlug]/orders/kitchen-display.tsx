@@ -371,8 +371,8 @@ export function KitchenDisplay({
         <div>
           <h1 className="text-3xl font-semibold tracking-tight">نمایشگر سفارش‌های {data.restaurant.name}</h1>
           <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
-            <span className={cn("inline-flex items-center gap-2 font-medium", isLive ? "text-emerald-700" : "text-amber-700")} role="status">
-              <span aria-hidden="true" className={cn("size-2 rounded-full", isLive ? "bg-emerald-500" : "bg-amber-500")} />
+            <span className={cn("inline-flex items-center gap-2 font-medium", isLive ? "text-success" : "text-warning")} role="status">
+              <span aria-hidden="true" className={cn("size-2 rounded-full", isLive ? "bg-success" : "bg-warning")} />
               {connectionLabel}
             </span>
             <span className="text-muted-foreground">آخرین دریافت موفق · <time dateTime={data.syncedAt}>{formatLocalizedDateTime(data.syncedAt, { locale: data.restaurant.locale, timeZone: data.restaurant.timezone })}</time></span>
@@ -402,7 +402,7 @@ export function KitchenDisplay({
           </Button>
         </div>
       </section>
-      <p className={cn("text-xs text-amber-600", (!soundEnabled || soundUnlocked) && "invisible")}>
+      <p className={cn("text-xs text-warning", (!soundEnabled || soundUnlocked) && "invisible")}>
         برای فعال‌شدن صدای اعلان، یک‌بار روی صفحه کلیک کنید.
       </p>
 
@@ -521,7 +521,7 @@ function OrderCard({
     <article
       data-kitchen-order-id={order.id}
       className={cn("rounded-2xl border bg-background p-4 shadow-sm transition",
-        oldestLabel && "border-amber-400 ring-1 ring-amber-300",
+        oldestLabel && "border-warning ring-1 ring-warning/35",
         highlighted && "animate-pulse border-primary bg-primary/5 ring-2 ring-primary/30")}
     >
       <div className="flex items-start justify-between gap-3">
@@ -537,8 +537,8 @@ function OrderCard({
 
       <div className="mt-3 flex flex-wrap items-center gap-2">
         <span className="inline-flex items-center gap-1.5 text-sm font-medium"><Clock3 aria-hidden="true" className="size-4" />زمان انتظار · {orderAge(queueStart, now, locale)}</span>
-        {late ? <Badge className="border-red-200 bg-red-50 text-red-700" variant="outline">دیرکرد سفارش</Badge> : null}
-        {oldestLabel ? <Badge className="border-amber-300 bg-amber-50 text-amber-800" variant="outline">{oldestLabel}</Badge> : null}
+        {late ? <Badge className="border-destructive-border bg-destructive-muted text-destructive" variant="outline">دیرکرد سفارش</Badge> : null}
+        {oldestLabel ? <Badge className="border-warning-border bg-warning-muted text-warning" variant="outline">{oldestLabel}</Badge> : null}
       </div>
       <p className="mt-1 text-xs text-muted-foreground">
         {stageStart === null ? "زمان شروع مرحله ثبت نشده" : `زمان در این مرحله · ${orderAge(stageStart, now, locale)}`}
@@ -661,7 +661,7 @@ function ToastMessage({ toast }: { toast: NonNullable<ToastState> }) {
     <div
       className={`fixed left-4 top-4 z-[60] rounded-2xl border px-4 py-3 text-sm shadow-lg ${
         toast.type === "error"
-          ? "border-red-200 bg-red-50 text-red-700"
+          ? "border-destructive-border bg-destructive-muted text-destructive"
           : toast.type === "success"
             ? "border-primary/20 bg-primary/10 text-primary"
             : "border-primary/20 bg-primary/10 text-primary"
@@ -678,7 +678,7 @@ function badgeVariantForStatus(status: KdsOrderStatus) {
 }
 
 function badgeClassForStatus(status: KdsOrderStatus) {
-  if (status === "REJECTED" || status === "CANCELLED") return "border-red-200 bg-red-50 text-red-700";
+  if (status === "REJECTED" || status === "CANCELLED") return "border-destructive-border bg-destructive-muted text-destructive";
   if (status === "NEW" || status === "PLACED") return "border-primary/20 bg-primary/10 text-primary";
   return "";
 }

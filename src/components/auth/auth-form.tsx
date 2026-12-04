@@ -20,7 +20,7 @@ type FieldName = "name" | "restaurantName" | "email" | "password";
 type FieldErrors = Partial<Record<FieldName, string>>;
 
 const fieldClassName =
-  "peer h-14 rounded-[14px] border-black/10 bg-[#fafafa] px-11 pb-2 pt-6 text-sm shadow-none transition-all duration-200 placeholder:text-transparent hover:border-black/20 focus-visible:border-[#e75c00] focus-visible:bg-white focus-visible:ring-4 focus-visible:ring-[#e75c00]/10";
+  "peer h-14 rounded-[14px] border-input bg-background px-11 pb-2 pt-6 text-sm shadow-none transition-all duration-200 placeholder:text-transparent hover:border-muted-foreground focus-visible:border-primary focus-visible:bg-card focus-visible:ring-4 focus-visible:ring-primary/10";
 
 function getPasswordStrength(password: string) {
   if (!password) return { score: 0, label: "" };
@@ -127,7 +127,7 @@ export function AuthForm({ mode }: { mode: "sign-in" | "register" }) {
 
       <div>
         <div className="relative">
-          <LockKeyhole className="pointer-events-none absolute right-4 top-5 z-10 size-4 text-[#a3a3a3]" />
+          <LockKeyhole className="pointer-events-none absolute right-4 top-5 z-10 size-4 text-muted-foreground" />
           <Input
             aria-describedby={fieldErrors.password ? "password-error" : undefined}
             aria-invalid={Boolean(fieldErrors.password)}
@@ -135,7 +135,7 @@ export function AuthForm({ mode }: { mode: "sign-in" | "register" }) {
             className={cn(
               fieldClassName,
               "pl-12",
-              fieldErrors.password && "border-red-300 focus-visible:border-red-400 focus-visible:ring-red-100",
+              fieldErrors.password && "border-destructive-border focus-visible:border-destructive focus-visible:ring-destructive/25",
             )}
             id="password"
             name="password"
@@ -148,14 +148,14 @@ export function AuthForm({ mode }: { mode: "sign-in" | "register" }) {
             value={password}
           />
           <Label
-            className="pointer-events-none absolute right-11 top-2.5 text-[11px] font-medium text-[#737373] transition-all peer-placeholder-shown:top-[1.1rem] peer-placeholder-shown:text-sm peer-focus:top-2.5 peer-focus:text-[11px] peer-focus:text-[#e75c00]"
+            className="pointer-events-none absolute right-11 top-2.5 text-[11px] font-medium text-muted-foreground transition-all peer-placeholder-shown:top-[1.1rem] peer-placeholder-shown:text-sm peer-focus:top-2.5 peer-focus:text-[11px] peer-focus:text-primary"
             htmlFor="password"
           >
             رمز عبور
           </Label>
           <button
             aria-label={showPassword ? "پنهان کردن رمز عبور" : "نمایش رمز عبور"}
-            className="absolute left-3 top-3 grid size-8 place-items-center rounded-lg text-[#737373] transition-colors hover:bg-[#e75c00]/10 hover:text-[#e75c00]"
+            className="absolute left-3 top-3 grid size-8 place-items-center rounded-lg text-muted-foreground transition-colors hover:bg-primary/10 hover:text-primary"
             onClick={() => setShowPassword((current) => !current)}
             type="button"
           >
@@ -163,7 +163,7 @@ export function AuthForm({ mode }: { mode: "sign-in" | "register" }) {
           </button>
         </div>
         {fieldErrors.password ? (
-          <p className="mt-1.5 text-xs text-red-600" id="password-error">
+          <p className="mt-1.5 text-xs text-destructive" id="password-error">
             {fieldErrors.password}
           </p>
         ) : null}
@@ -173,31 +173,31 @@ export function AuthForm({ mode }: { mode: "sign-in" | "register" }) {
               {[1, 2, 3].map((level) => (
                 <span
                   className={cn(
-                    "h-1 flex-1 rounded-full bg-black/[0.07] transition-colors duration-300",
-                    passwordStrength.score >= level && "bg-[#e75c00]",
+                    "h-1 flex-1 rounded-full bg-secondary transition-colors duration-300",
+                    passwordStrength.score >= level && "bg-primary",
                   )}
                   key={level}
                 />
               ))}
             </div>
-            <span className="text-[11px] text-[#737373]">قدرت رمز: {passwordStrength.label}</span>
+            <span className="text-[11px] text-muted-foreground">قدرت رمز: {passwordStrength.label}</span>
           </div>
         ) : null}
       </div>
 
       {mode === "sign-in" ? (
         <div className="flex items-center justify-between gap-4 py-1 text-xs">
-          <label className="flex cursor-pointer items-center gap-2 text-[#737373]">
+          <label className="flex cursor-pointer items-center gap-2 text-muted-foreground">
             <input
-              className="size-4 rounded border-black/15 accent-[#e75c00]"
+              className="size-4 rounded border-input accent-primary"
               name="remember"
               type="checkbox"
             />
             مرا به خاطر بسپار
           </label>
           <button
-            className="font-medium text-[#e75c00] transition-colors hover:text-[#c94f00]"
-            onClick={() => toast.info("برای بازیابی رمز عبور با پشتیبانی میزینو تماس بگیرید.")}
+            className="font-medium text-primary transition-colors hover:text-primary-hover"
+            onClick={() => toast.info("برای بازیابی رمز عبور با پشتیبانی سرویلا تماس بگیرید.")}
             type="button"
           >
             رمز عبور را فراموش کرده‌اید؟
@@ -207,7 +207,7 @@ export function AuthForm({ mode }: { mode: "sign-in" | "register" }) {
 
       {state.error && !pending ? (
         <div
-          className="auth-error-shake rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm leading-6 text-red-700"
+          className="auth-error-shake rounded-xl border border-destructive-border bg-destructive-muted px-4 py-3 text-sm leading-6 text-destructive"
           key={state.errorCode ?? state.error}
           role="alert"
         >
@@ -216,7 +216,7 @@ export function AuthForm({ mode }: { mode: "sign-in" | "register" }) {
       ) : null}
 
       <Button
-        className="h-12 w-full rounded-[14px] bg-[#e75c00] text-white shadow-[0_10px_24px_rgba(231,92,0,0.18)] transition-all duration-200 hover:scale-[1.02] hover:bg-[#c94f00] hover:shadow-[0_12px_30px_rgba(231,92,0,0.24)]"
+        className="h-12 w-full rounded-[14px] bg-primary text-primary-foreground shadow-lg shadow-primary/15 transition-all duration-200 hover:scale-[1.02] hover:bg-primary-hover hover:shadow-primary/25"
         disabled={pending}
         type="submit"
       >
@@ -232,10 +232,10 @@ export function AuthForm({ mode }: { mode: "sign-in" | "register" }) {
         )}
       </Button>
 
-      <p className="pt-1 text-center text-sm text-[#737373]">
+      <p className="pt-1 text-center text-sm text-muted-foreground">
         {mode === "sign-in" ? "هنوز حساب ندارید؟ " : "قبلاً حساب ساخته‌اید؟ "}
         <Link
-          className="font-semibold text-[#e75c00] transition-colors hover:text-[#c94f00]"
+          className="font-semibold text-primary transition-colors hover:text-primary-hover"
           href={mode === "sign-in" ? "/register" : "/sign-in"}
         >
           {mode === "sign-in" ? "شروع رایگان" : "وارد شوید"}
@@ -260,27 +260,27 @@ function FloatingField({
   return (
     <div>
       <div className="relative">
-        <Icon className="pointer-events-none absolute right-4 top-5 z-10 size-4 text-[#a3a3a3]" />
+        <Icon className="pointer-events-none absolute right-4 top-5 z-10 size-4 text-muted-foreground" />
         <Input
           {...props}
           aria-describedby={error ? `${id}-error` : undefined}
           aria-invalid={Boolean(error)}
           className={cn(
             fieldClassName,
-            error && "border-red-300 focus-visible:border-red-400 focus-visible:ring-red-100",
+            error && "border-destructive-border focus-visible:border-destructive focus-visible:ring-destructive/25",
           )}
           id={id}
           placeholder=" "
         />
         <Label
-          className="pointer-events-none absolute right-11 top-2.5 text-[11px] font-medium text-[#737373] transition-all peer-placeholder-shown:top-[1.1rem] peer-placeholder-shown:text-sm peer-focus:top-2.5 peer-focus:text-[11px] peer-focus:text-[#e75c00]"
+          className="pointer-events-none absolute right-11 top-2.5 text-[11px] font-medium text-muted-foreground transition-all peer-placeholder-shown:top-[1.1rem] peer-placeholder-shown:text-sm peer-focus:top-2.5 peer-focus:text-[11px] peer-focus:text-primary"
           htmlFor={id}
         >
           {label}
         </Label>
       </div>
       {error ? (
-        <p className="mt-1.5 text-xs text-red-600" id={`${id}-error`}>
+        <p className="mt-1.5 text-xs text-destructive" id={`${id}-error`}>
           {error}
         </p>
       ) : null}

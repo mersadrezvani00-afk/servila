@@ -4,9 +4,9 @@
     <application
         android:allowBackup="false"
         android:usesCleartextTraffic="false"
-        android:icon="@drawable/ic_mizino"
+        android:icon="@drawable/ic_servila"
         android:label="@string/app_name"
-        android:roundIcon="@drawable/ic_mizino"
+        android:roundIcon="@drawable/ic_servila"
         android:supportsRtl="true"
         android:theme="@style/AppTheme">
 

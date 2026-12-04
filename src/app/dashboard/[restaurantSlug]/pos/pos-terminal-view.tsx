@@ -498,7 +498,7 @@ export function PosTerminal({
         <div
           aria-labelledby="mobile-pos-cart-title"
           aria-modal="true"
-          className="fixed inset-0 z-[80] bg-foreground/40 backdrop-blur-sm xl:hidden"
+          className="fixed inset-0 z-[80] bg-black/60 backdrop-blur-sm xl:hidden"
           role="dialog"
           ref={cartDialogRef}
         >

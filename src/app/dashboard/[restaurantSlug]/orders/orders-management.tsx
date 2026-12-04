@@ -360,7 +360,7 @@ function OrderDetailDialog({
 function StatusBadge({ status }: { status: DashboardOrderStatus }) {
   const className =
     status === "CANCELLED" || status === "REJECTED"
-      ? "border-red-200 bg-red-50 text-red-700"
+      ? "border-destructive-border bg-destructive-muted text-destructive"
       : status === "NEW" || status === "PLACED"
         ? "border-primary/20 bg-primary/10 text-primary"
         : "";

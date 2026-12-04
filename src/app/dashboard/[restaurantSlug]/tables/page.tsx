@@ -210,7 +210,7 @@ export default async function RestaurantTablesPage({
                   {canUseQr ? (
                     <p className="break-all text-sm text-muted-foreground">{tableUrl}</p>
                   ) : (
-                    <p className="rounded-2xl border border-orange-200 bg-orange-50 p-3 text-sm text-orange-700">
+                    <p className="rounded-2xl border border-primary/35 bg-accent p-3 text-sm text-accent-foreground">
                       QR در پلن فعلی فعال نیست. برای استفاده، پلن را ارتقا دهید.
                     </p>
                   )}

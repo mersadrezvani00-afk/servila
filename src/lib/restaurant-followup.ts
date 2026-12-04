@@ -3,7 +3,7 @@ import "server-only";
 import type { Prisma } from "@prisma/client";
 
 import { inventoryDay } from "@/lib/inventory-options";
-import { LATE_ORDER_MINUTES } from "@/lib/kitchen-order-status";
+import { LATE_ORDER_MINUTES, OPEN_KITCHEN_ORDER_STATUSES } from "@/lib/kitchen-order-status";
 import { summarizeOrderReceipt, type ReceiptPayment } from "@/lib/order-payment-summary";
 import { getRestaurantPlanFeatureState } from "@/lib/plan-features";
 import { prisma } from "@/lib/prisma";
@@ -12,7 +12,7 @@ import { pendingQrCashOrders, qrCashBill } from "@/lib/qr-cash-bill";
 export function lateOrderWhere(now = new Date()): Prisma.OrderWhereInput {
   const cutoff = new Date(now.getTime() - LATE_ORDER_MINUTES * 60_000);
   return {
-    status: { in: ["NEW", "PLACED", "ACCEPTED", "PREPARING", "READY"] },
+    status: { in: [...OPEN_KITCHEN_ORDER_STATUSES] },
     OR: [{ kitchenReleaseAt: null, createdAt: { lte: cutoff } }, { kitchenReleaseAt: { lte: cutoff } }],
   };
 }

@@ -1,178 +1,138 @@
-import { ArrowLeft, Clock3, CreditCard, Boxes, LayoutGrid, PencilLine, Table2, Truck, Utensils, Wallet } from "lucide-react";
+import type { OrderStatus, Prisma } from "@prisma/client";
+import { ArrowLeft, ClipboardList, CookingPot, CreditCard, Package, ReceiptText, ShoppingBag, Timer, Truck, Utensils, Wallet } from "lucide-react";
 import Link from "next/link";
 
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { formatDisplayLabel, formatLocalizedDateTime, formatLocalizedNumber, formatMoneyFromMinorUnits, formatOrderMoney } from "@/lib/localization";
+import { DashboardDetails } from "@/components/dashboard/dashboard-details";
+import { DashboardOverview, type DashboardFollowup, type DashboardTone } from "@/components/dashboard/dashboard-overview";
+import { amountByCurrency, dashboardCalendar, dashboardRevenueSeries, primaryDashboardMoney } from "@/lib/dashboard-overview";
+import { OPEN_KITCHEN_ORDER_STATUSES } from "@/lib/kitchen-order-status";
+import { formatDisplayLabel, formatLocalizedNumber, formatOrderMoney } from "@/lib/localization";
 import { prisma } from "@/lib/prisma";
-import { LATE_ORDER_MINUTES } from "@/lib/kitchen-order-status";
 import { getRestaurantFollowup } from "@/lib/restaurant-followup";
 import { getRestaurantLaunchProgress } from "@/lib/restaurant-launch";
+import { getRestaurantRevenueEvents } from "@/lib/restaurant-revenue";
 import { RESTAURANT_OWNER_ROLES, requireRestaurantAccess } from "@/lib/tenant";
-import { EmptyState, SectionHeading, Stat } from "../_components/restaurant-ui";
 import { RestaurantLaunchCard } from "./restaurant-launch-card";
 
-export default async function RestaurantOverviewPage({
-  params,
-}: {
-  params: Promise<{ restaurantSlug: string }>;
-}) {
+const orderTones: Partial<Record<OrderStatus, DashboardTone>> = {
+  NEW: "brand", PLACED: "brand", ACCEPTED: "brand", PREPARING: "warn", READY: "good", REJECTED: "bad", CANCELLED: "bad",
+};
+
+export default async function RestaurantOverviewPage({ params }: { params: Promise<{ restaurantSlug: string }> }) {
   const { restaurantSlug } = await params;
   const access = await requireRestaurantAccess(restaurantSlug, RESTAURANT_OWNER_ROLES);
+  const restaurantId = access.restaurant.id;
+  const restaurant = await prisma.restaurant.findUniqueOrThrow({
+    where: { id: restaurantId },
+    select: {
+      name: true, slug: true, currency: true, locale: true, timezone: true,
+      _count: { select: { categories: true, menuItems: { where: { isAvailable: true } }, tables: true } },
+    },
+  });
+  const locale = restaurant.locale || "fa-IR";
+  const now = new Date();
+  const dates = dashboardCalendar(now, restaurant.timezone, locale);
+  const count = (value: number) => formatLocalizedNumber(value, { locale });
+  const base = "/dashboard/" + restaurant.slug;
+  const ordersHref = access.isSuperAdmin ? undefined : base + "/orders";
+  const submittedOrders: Prisma.OrderWhereInput = { restaurantId, status: { notIn: ["DRAFT", "AWAITING_PAYMENT"] } };
 
-  const [restaurant, revenue, recentOrders, recentMenuItems] = await Promise.all([
-    prisma.restaurant.findUniqueOrThrow({
-      where: { id: access.restaurant.id },
-      select: {
-        slug: true,
-        currency: true,
-        locale: true,
-        timezone: true,
-        _count: {
-          select: {
-            categories: true,
-            menuItems: { where: { isAvailable: true } },
-            tables: true,
-            orders: true,
-          },
-        },
-      },
-    }),
-    prisma.payment.groupBy({
-      by: ["currency"],
-      where: {
-        restaurantId: access.restaurant.id,
-        orderId: { not: null },
-        status: "SUCCEEDED",
-      },
-      _sum: { amountInCents: true },
-    }),
+  const [revenue, todayOrders, openOrders, recentOrders, recentMenuItems, followup, launch] = await Promise.all([
+    getRestaurantRevenueEvents(restaurantId, { gte: dates.start, lt: dates.end }),
+    prisma.order.count({ where: { ...submittedOrders, createdAt: { gte: dates.todayStart, lt: dates.end } } }),
+    prisma.order.count({ where: { restaurantId, status: { in: [...OPEN_KITCHEN_ORDER_STATUSES] } } }),
     prisma.order.findMany({
-      where: { restaurantId: access.restaurant.id },
-      orderBy: { createdAt: "desc" },
+      where: submittedOrders,
+      orderBy: [{ createdAt: "desc" }, { orderNumber: "desc" }],
       take: 5,
-      include: {
-        table: { select: { name: true, code: true } },
-        _count: { select: { items: true } },
+      select: {
+        id: true, orderNumber: true, status: true, totalInCents: true, currency: true, fulfillmentType: true, createdAt: true,
+        table: { select: { name: true } }, _count: { select: { items: true } },
       },
     }),
     prisma.menuItem.findMany({
-      where: { restaurantId: access.restaurant.id },
+      where: { restaurantId },
       orderBy: { updatedAt: "desc" },
       take: 5,
       select: { id: true, name: true, updatedAt: true, isAvailable: true },
     }),
+    access.isSuperAdmin ? null : getRestaurantFollowup(restaurantId, restaurant.timezone, now),
+    access.isSuperAdmin ? null : getRestaurantLaunchProgress(restaurantId),
   ]);
-
-  const [followup, launch] = access.isSuperAdmin ? [null, null] : await Promise.all([
-    getRestaurantFollowup(access.restaurant.id, restaurant.timezone),
-    getRestaurantLaunchProgress(access.restaurant.id),
-  ]);
-  const followupItems = followup ? [
-    { count: followup.late, label: "سفارش‌های دیرکرده", hint: `سفارش باز از ${formatLocalizedNumber(LATE_ORDER_MINUTES, { locale: restaurant.locale })} دقیقه قبل یا بیشتر`, href: "orders?late=1", icon: Clock3 },
-    { count: followup.openBills, label: "دریافت‌های باز صندوق", hint: "سفارش QR یا صندوق با ماندهٔ قابل دریافت", href: "pos/bills?open=1", icon: Wallet },
-    { count: followup.unassignedDelivery, label: "ارسال‌های بی‌مسئول", hint: "سفارش ارسالی بدون مسئول فعال", href: "delivery?unassigned=1", icon: Truck },
-    { count: followup.unverified, label: "پرداخت‌های بلاتکلیف درگاه", hint: "در انتظار بررسی نتیجهٔ پرداخت سفارش", href: "payments?status=verification", icon: CreditCard },
-    { count: followup.lowStock, label: "کمبود موجودی", hint: "منابع کم‌موجود یا در انتظار شمارش امروز", href: "inventory?low=1", icon: Boxes },
-  ].filter(item => item.count !== null) : [];
+  const todayRevenue = primaryDashboardMoney(amountByCurrency(revenue, dates.todayStart, dates.end), restaurant.currency, locale);
+  const followupCandidates: (Omit<DashboardFollowup, "count"> & { count: number | null })[] = followup ? [
+    { count: followup.late, label: "سفارش دیرکرده", detail: "در آشپزخانه نیازمند پیگیری است", href: base + "/orders?late=1", icon: Timer, tone: "bad" as const },
+    { count: followup.openBills, label: "صورتحساب باز", detail: "مانده برای دریافت در صندوق", href: base + "/pos/bills?open=1", icon: ReceiptText, tone: "warn" as const },
+    { count: followup.lowStock, label: "کمبود موجودی", detail: "نیازمند شارژ یا شمارش امروز", href: base + "/inventory?low=1", icon: Package, tone: "neutral" as const },
+    { count: followup.unassignedDelivery, label: "ارسال بدون مسئول", detail: "در انتظار تعیین مسئول ارسال", href: base + "/delivery?unassigned=1", icon: Truck, tone: "warn" as const },
+    { count: followup.unverified, label: "پرداخت بلاتکلیف درگاه", detail: "در انتظار بررسی نتیجهٔ پرداخت", href: base + "/payments?status=verification", icon: CreditCard, tone: "warn" as const },
+  ] : [];
+  const followupItems = followupCandidates.filter((item): item is DashboardFollowup => item.count !== null);
+  const commonCurrency = recentOrders[0]?.currency;
+  const localAmountColumn = (commonCurrency === "IRR" || commonCurrency === "TOMAN") && recentOrders.every((order) => order.currency === commonCurrency);
+  const lateNote = followup?.late == null ? "در صف رسیدگی و آماده‌سازی" : count(followup.late) + " سفارش دیرکرده";
 
   return (
-    <div className="space-y-8">
-      <SectionHeading title="داشبورد" description="خلاصه آمار و ارقام رستوران" />
-
-      {launch ? <RestaurantLaunchCard progress={launch} /> : null}
-
-      {followupItems.length > 0 ? (
-        <section aria-labelledby="today-followup" className="space-y-3">
-          <div>
-            <h2 className="text-lg font-semibold" id="today-followup">پیگیری امروز</h2>
-            {followupItems.every(item => item.count === 0) ? (
-              <p className="mt-1 text-sm text-muted-foreground">در حال حاضر موردی برای پیگیری وجود ندارد.</p>
-            ) : null}
-          </div>
-          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-5">
-            {followupItems.map(({ count, href, hint, icon: Icon, label }) => (
-              <Link className="group flex flex-col gap-2 rounded-xl border bg-card p-4 transition-colors hover:border-primary focus-visible:outline-2 focus-visible:outline-primary" href={`/dashboard/${restaurant.slug}/${href}`} key={href}>
-                <div className="flex items-center justify-between gap-2 text-primary">
-                  <Icon aria-hidden="true" className="size-5" />
-                  <span className="text-xl font-semibold tabular-nums">{formatLocalizedNumber(count ?? 0, { locale: restaurant.locale })}</span>
-                </div>
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-sm font-semibold">{label}</span>
-                  <ArrowLeft aria-hidden="true" className="size-4 shrink-0 text-muted-foreground group-hover:text-primary" />
-                </div>
-                <p className="text-xs leading-5 text-muted-foreground">{hint}</p>
-              </Link>
+    <DashboardOverview
+      action={ordersHref ? { href: ordersHref, label: "مدیریت سفارش‌ها", icon: ClipboardList } : { href: "/admin/restaurants/" + restaurantId, label: "مدیریت رستوران", icon: ClipboardList }}
+      chartTitle="فروش پرداخت‌شده"
+      date={dates.label}
+      dateTime={dates.todayKey}
+      description={"فروش، سفارش‌های اخیر و وضعیت سالن " + restaurant.name + " را یک‌جا ببینید."}
+      followupAnchor={followupItems.length ? "#restaurant-followups" : undefined}
+      followups={followupItems.slice(0, 3)}
+      locale={locale}
+      metrics={[
+        { label: "فروش امروز", value: todayRevenue.value, unit: todayRevenue.unit, note: todayRevenue.otherAmounts.join("، ") || "پس از کسر بازگشت وجه", tone: "brand", icon: Wallet, href: base + "/analytics?period=today" },
+        { label: "سفارش‌های امروز", value: count(todayOrders), note: "از ابتدای روز", tone: "brand", icon: ClipboardList, href: ordersHref ? ordersHref + "?dateFrom=" + dates.todayKey + "&dateTo=" + dates.todayKey : undefined },
+        { label: "سفارش‌های باز", value: count(openOrders), note: lateNote, tone: "bad", icon: CookingPot, href: ordersHref },
+        { label: "آیتم‌های فعال منو", value: count(restaurant._count.menuItems), note: count(restaurant._count.categories) + " دستهٔ منو · " + count(restaurant._count.tables) + " میز", tone: "neutral", icon: Utensils, href: base + "/menu" },
+      ]}
+      recent={{
+        title: "آخرین سفارش‌ها", columns: ["سفارش", localAmountColumn ? (commonCurrency === "TOMAN" ? "مبلغ (تومان)" : "مبلغ (ریال)") : "مبلغ", "زمان ثبت", "وضعیت"],
+        empty: "با ثبت سفارش مهمان‌ها، آخرین سفارش‌ها اینجا نمایش داده می‌شوند.",
+        link: ordersHref ? { href: ordersHref, label: "همهٔ سفارش‌ها" } : undefined,
+        rows: recentOrders.map((order) => ({
+          id: order.id, label: "سفارش " + formatLocalizedNumber(order.orderNumber, { locale, useGrouping: false }),
+          caption: (order.table?.name ?? (order.fulfillmentType ? formatDisplayLabel(order.fulfillmentType) : "بدون میز")) + " · " + count(order._count.items) + " آیتم",
+          detail: localAmountColumn ? count(order.totalInCents) : formatOrderMoney(order.totalInCents, { currency: order.currency, locale }),
+          date: dates.dateTime(order.createdAt), status: order.status === "READY" ? "آمادهٔ تحویل" : formatDisplayLabel(order.status),
+          tone: orderTones[order.status] ?? "neutral",
+          href: ordersHref ? ordersHref + "?search=" + order.orderNumber : undefined,
+          icon: order.fulfillmentType === "TAKEAWAY" ? ShoppingBag : ReceiptText,
+        })),
+      }}
+      series={dashboardRevenueSeries(revenue, dates, todayRevenue.currency)}
+      title="داشبورد رستوران"
+    >
+      {followupItems.length ? (
+        <DashboardDetails id="restaurant-followups" title="همهٔ موارد پیگیری">
+          <ul className="divide-y">
+            {followupItems.map(({ label, detail, href, count: value, icon: Icon }) => (
+              <li key={href}>
+                <Link className="flex items-center gap-3 rounded-sm px-2 py-3 hover:text-primary" href={href}>
+                  <Icon aria-hidden="true" className="size-4 shrink-0" />
+                  <span className="min-w-0 flex-1"><strong className="block text-sm">{label}</strong><small className="text-muted-foreground">{detail}</small></span>
+                  <span>{count(value)}</span><ArrowLeft aria-hidden="true" className="size-4 shrink-0" />
+                </Link>
+              </li>
             ))}
-          </div>
-        </section>
+          </ul>
+        </DashboardDetails>
       ) : null}
-
-      <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-5">
-        <Stat icon={CreditCard} label="درآمد پرداخت‌شده" value={revenue.map(row => formatMoneyFromMinorUnits(row._sum.amountInCents ?? 0, { currency: row.currency, locale: restaurant.locale })).join(" · ") || "۰"} />
-        <Stat icon={PencilLine} label="سفارش‌ها" value={restaurant._count.orders} />
-        <Stat icon={Utensils} label="آیتم‌های فعال" value={restaurant._count.menuItems} />
-        <Stat icon={Table2} label="میزها" value={restaurant._count.tables} />
-        <Stat icon={LayoutGrid} label="دسته‌ها" value={restaurant._count.categories} />
-      </div>
-
-
-
-      <Card>
-        <CardHeader>
-          <CardTitle>آخرین سفارش‌ها</CardTitle>
-          <CardDescription>آخرین فعالیت‌های سفارش این رستوران.</CardDescription>
-        </CardHeader>
-        <CardContent>
-          {recentOrders.length > 0 ? (
-            <div className="divide-y rounded-xl border">
-              {recentOrders.map((order) => (
-                <div className="flex flex-wrap items-center justify-between gap-3 p-4" key={order.id}>
-                  <div>
-                    <p className="font-medium">سفارش #{order.orderNumber}</p>
-                    <p className="text-sm text-muted-foreground">
-                      {order.table?.name ?? "بدون میز"} · {order._count.items} آیتم · {formatLocalizedDateTime(order.createdAt)}
-                    </p>
-                  </div>
-                  <div className="text-left">
-                    <p className="font-medium">
-                      {formatOrderMoney(order.totalInCents, {
-                        currency: order.currency,
-                        locale: restaurant.locale,
-                      })}
-                    </p>
-                    <p className="text-sm text-muted-foreground">{formatDisplayLabel(order.status)}</p>
-                  </div>
-                </div>
-              ))}
-            </div>
-          ) : (
-            <EmptyState title="هنوز سفارشی ثبت نشده" description="بعد از ثبت سفارش مشتریان، آخرین سفارش‌ها اینجا دیده می‌شود." />
-          )}
-        </CardContent>
-      </Card>
-
-      <Card>
-        <CardHeader>
-          <CardTitle>فعالیت اخیر</CardTitle>
-          <CardDescription>آخرین تغییرات آیتم‌های منو.</CardDescription>
-        </CardHeader>
-        <CardContent>
-          {recentMenuItems.length > 0 ? (
-            <div className="divide-y rounded-xl border">
-              {recentMenuItems.map((item) => (
-                <div className="flex flex-wrap items-center justify-between gap-3 p-4" key={item.id}>
-                  <p className="font-medium">{item.name}</p>
-                  <p className="text-sm text-muted-foreground">
-                    {item.isAvailable ? "موجود" : "ناموجود"} · {formatLocalizedDateTime(item.updatedAt)}
-                  </p>
-                </div>
-              ))}
-            </div>
-          ) : (
-            <EmptyState title="فعالیتی وجود ندارد" description="پس از ایجاد یا ویرایش آیتم‌ها، فعالیت‌ها اینجا نمایش داده می‌شود." />
-          )}
-        </CardContent>
-      </Card>
-    </div>
+      {launch ? <DashboardDetails title={launch.next ? "راه‌اندازی رستوران · " + launch.next.label : "راه‌اندازی رستوران"}><RestaurantLaunchCard progress={launch} /></DashboardDetails> : null}
+      <DashboardDetails title="تغییرات اخیر منو">
+        {recentMenuItems.length ? (
+          <ul className="divide-y">
+            {recentMenuItems.map((item) => (
+              <li className="flex flex-wrap items-center justify-between gap-2 p-3" key={item.id}>
+                <strong className="text-sm">{item.name}</strong>
+                <span className="text-xs text-muted-foreground">{item.isAvailable ? "موجود" : "ناموجود"} · {dates.dateTime(item.updatedAt)}</span>
+              </li>
+            ))}
+          </ul>
+        ) : <p className="p-3 text-sm text-muted-foreground">پس از ایجاد یا ویرایش آیتم‌ها، فعالیت‌ها اینجا نمایش داده می‌شوند.</p>}
+      </DashboardDetails>
+    </DashboardOverview>
   );
 }

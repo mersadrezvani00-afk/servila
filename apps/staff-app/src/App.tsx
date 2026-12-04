@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { BellRing, ChevronLeft, LogOut, RefreshCw, Server, Settings, Table2, Users, Utensils, WifiOff, type LucideIcon } from "lucide-react";
+import { BellRing, ChevronLeft, LogOut, RefreshCw, Server, Settings, Table2, Users, WifiOff, type LucideIcon } from "lucide-react";
 import type { Catalog, RequestItem, Session, Summary, Table, Tab } from "./types";
 import { api, ApiError, clearSession, readSession, saveSession } from "./lib/api";
 import { dateTime, number } from "./lib/format";
 import { useLive } from "./lib/useLive";
 import { useStaffOrders } from "./lib/useStaffOrders";
 import { Login } from "./components/Login";
+import { StaffBrand } from "./components/StaffBrand";
 import { Home } from "./components/Home";
 import { OrderComposer } from "./components/OrderComposer";
 import { OrdersPanel } from "./components/OrdersPanel";
@@ -105,7 +106,7 @@ export function App() {
   return <div className={"app-shell" + (workTitle ? " work-shell" : "")}>
     <PwaInstall />
     {workTitle ? <WorkHeader title={workTitle} restaurant={session.restaurant.name} connected={connected} online={online} loading={loading} onRefresh={() => void refresh()} onAccount={() => navigate("more")} /> :
-      <header className="app-header"><div className="app-header-inner"><div className="brand"><span className="brand-mark"><Utensils aria-hidden="true" size={23} /></span><span>میزینو<span className="brand-sub">همراه رستوران</span></span></div><div className="restaurant-identity"><strong>{session.restaurant.name}</strong><span>{session.user.name || session.user.email}<i />{manager ? "مدیر رستوران" : "گارسون"}</span></div><button type="button" className={`connection-pill ${connected ? "connected" : ""}`} onClick={() => void refresh()} aria-label="تازه‌سازی اطلاعات سرور"><span className="live-dot" />{connected ? "ارتباط زنده" : online ? "اتصال دوباره" : "آفلاین"}</button><button type="button" className="icon-button refresh-button" aria-label="تازه‌سازی" onClick={() => void refresh()} disabled={loading}><RefreshCw aria-hidden="true" size={20} className={loading ? "spin" : ""} /></button></div></header>}
+      <header className="app-header"><div className="app-header-inner"><StaffBrand /><div className="restaurant-identity"><strong>{session.restaurant.name}</strong><span>{session.user.name || session.user.email}<i />{manager ? "مدیر رستوران" : "گارسون"}</span></div><button type="button" className={`connection-pill ${connected ? "connected" : ""}`} onClick={() => void refresh()} aria-label="تازه‌سازی اطلاعات سرور"><span className="live-dot" />{connected ? "ارتباط زنده" : online ? "اتصال دوباره" : "آفلاین"}</button><button type="button" className="icon-button refresh-button" aria-label="تازه‌سازی" onClick={() => void refresh()} disabled={loading}><RefreshCw aria-hidden="true" size={20} className={loading ? "spin" : ""} /></button></div></header>}
     <main className={workTitle ? "work-main" : "app-main"}>
       {!online ? <Alert><WifiOff aria-hidden="true" size={19} />شبکه قطع است؛ ثبت سفارش و تغییرات به تأیید سرور نیاز دارند.</Alert> : null}
       {error ? <Alert>{error}<Button tone="quiet" onClick={() => void refresh()}>تلاش دوباره</Button></Alert> : null}
@@ -125,7 +126,7 @@ export function App() {
             try { const value = await api<Session>(session.server, "auth/restaurant", session, "POST", { slug: event.target.value }); loggedIn(value, session.server); }
             catch (error) { setError((error as Error).message); }
           }}>{session.restaurants.map(restaurant => <option value={restaurant.slug} key={restaurant.id}>{restaurant.name}</option>)}</select></label></div> : null}
-          <div className="account-card"><div><strong>{session.user.name || "حساب رستوران"}</strong><p dir="ltr">{session.user.email}</p><span className="muted small">میزینو همراه · نسخه ۰.۳.۰</span></div><Button tone="secondary" busy={loggingOut} onClick={() => void logout()}><LogOut aria-hidden="true" size={18} />خروج از حساب</Button></div>
+          <div className="account-card"><div><strong>{session.user.name || "حساب رستوران"}</strong><p dir="ltr">{session.user.email}</p><span className="muted small">سرویلا همراه · نسخه ۰.۳.۰</span></div><Button tone="secondary" busy={loggingOut} onClick={() => void logout()}><LogOut aria-hidden="true" size={18} />خروج از حساب</Button></div>
           <Button tone="quiet" onClick={() => void logout()} disabled={loggingOut}><Settings aria-hidden="true" size={18} />تغییر سرور و ورود با حساب دیگر</Button>
         </section> : null}
         {tab !== "more" && !workTitle && !manager ? <div className="waiter-account-actions"><Button tone="quiet" busy={loggingOut} onClick={() => void logout()}><LogOut aria-hidden="true" size={17} />خروج از حساب</Button></div> : null}

@@ -15,17 +15,16 @@ type RestaurantOption = {
 };
 
 export function RestaurantSwitcher({
+  activeSlug,
   restaurants,
 }: {
+  activeSlug?: string;
   restaurants: RestaurantOption[];
 }) {
   const pathname = usePathname();
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
   const toast = useToast();
-  const activeSlug = restaurants.find(({ slug }) =>
-    pathname.startsWith(`/dashboard/${slug}`),
-  )?.slug;
 
   function switchRestaurant(slug: string) {
     startTransition(async () => {
@@ -46,27 +45,15 @@ export function RestaurantSwitcher({
         router.push(`/dashboard/${slug}/${currentSection ?? "overview"}`);
       } catch (error) {
         console.error("[restaurant-switcher]", error);
-        toast.error("Unexpected error occurred");
+        toast.error("تغییر رستوران انجام نشد.");
       }
     });
   }
 
   return (
-    <label className="hidden md:block">
-      <span className="sr-only">رستوران فعال</span>
-      <select
-        aria-label="تغییر رستوران"
-        className="h-9 max-w-44 rounded-lg border border-input bg-background px-3 text-sm font-medium text-foreground outline-none focus:ring-2 focus:ring-ring"
-        disabled={isPending}
-        onChange={(event) => switchRestaurant(event.target.value)}
-        value={activeSlug ?? restaurants[0]?.slug}
-      >
-        {restaurants.map((restaurant) => (
-          <option key={restaurant.slug} value={restaurant.slug}>
-            {restaurant.name}
-          </option>
-        ))}
-      </select>
-    </label>
+    <select aria-label="تغییر رستوران" disabled={isPending} onChange={(event) => switchRestaurant(event.target.value)} value={activeSlug ?? ""}>
+      {!activeSlug ? <option value="" disabled>انتخاب رستوران</option> : null}
+      {restaurants.map((restaurant) => <option key={restaurant.slug} value={restaurant.slug}>{restaurant.name}</option>)}
+    </select>
   );
 }

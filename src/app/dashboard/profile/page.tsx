@@ -31,7 +31,7 @@ export default async function DashboardProfilePage() {
         roleLabel: formatDisplayLabel(membership.role),
       }))}
       email={user.email}
-      name={user.name ?? "کاربر میزینو"}
+      name={user.name ?? "کاربر سرویلا"}
       roleLabel={formatDisplayLabel(user.role)}
     />
   );

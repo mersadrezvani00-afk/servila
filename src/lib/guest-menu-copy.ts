@@ -174,7 +174,7 @@ const phrases: Record<string, [english: string, arabic: string]> = {
   "منو را مشاهده کنید، آیتم‌های دلخواه را انتخاب کنید و سفارش خود را بدون نیاز به انتخاب میز ثبت کنید.": ["Browse the menu, add items and order without choosing a table.", "تصفّح القائمة وأضف العناصر واطلب دون اختيار طاولة."],
   "در حال ورود...": ["Opening menu…", "جارٍ فتح القائمة…"],
   "ورود / عضویت مشتری": ["Sign in / Register", "تسجيل الدخول / إنشاء حساب"],
-  "تجربه سفارش سریع و امن با میزینو": ["Powered by Mizino", "مدعوم من ميزينو"],
+  "تجربه سفارش سریع و امن با سرویلا": ["Powered by Servila", "مدعوم من سرويلا"],
   "پرداخت آنلاین با زرین‌پال": ["Pay online with Zarinpal", "ادفع عبر زرین‌بال"],
   "شماره موبایل معتبر وارد کنید.": ["Enter a valid mobile number.", "أدخل رقم هاتف صالحًا."],
   "شمارهٔ موبایل را وارد کنید.": ["Enter your mobile number.", "أدخل رقم هاتفك المحمول."],

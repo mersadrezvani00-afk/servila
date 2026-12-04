@@ -259,7 +259,7 @@ export default async function AdminSmsPage() {
                     <Badge
                       className={
                         log.status === "FAILED"
-                          ? "border-red-200 bg-red-50 text-red-700"
+                          ? "border-destructive-border bg-destructive-muted text-destructive"
                           : undefined
                       }
                       variant={log.status === "SENT" ? "default" : "outline"}

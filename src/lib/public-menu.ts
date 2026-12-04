@@ -2,6 +2,7 @@ import {
   defaultPublicMenuAppearance,
   extractThemeCustomCss,
   normalizePublicMenuAppearance,
+  servilaMenuColors,
   type PublicMenuCardStyle,
   type PublicMenuBackgroundPattern,
   type PublicMenuColorMode,
@@ -88,11 +89,7 @@ export type PublicRestaurantMenu = {
 };
 
 export const defaultPublicMenuTheme: PublicMenuTheme = {
-  primaryColor: "#16a34a",
-  secondaryColor: "#f8fafc",
-  accentColor: "#f59e0b",
-  backgroundColor: "#ffffff",
-  textColor: "#111827",
+  ...servilaMenuColors,
   fontFamily: "Inter, ui-sans-serif, system-ui, sans-serif",
   borderRadius: "1rem",
   ...defaultPublicMenuAppearance,

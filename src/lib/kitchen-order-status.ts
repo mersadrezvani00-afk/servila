@@ -1,6 +1,7 @@
 import type { OrderStatus } from "@prisma/client";
 
 export const LATE_ORDER_MINUTES = 30;
+export const OPEN_KITCHEN_ORDER_STATUSES = ["NEW", "PLACED", "ACCEPTED", "PREPARING", "READY"] as const satisfies readonly OrderStatus[];
 
 export const KDS_ORDER_STATUSES = [
   "DRAFT",

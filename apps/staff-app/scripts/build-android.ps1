@@ -47,7 +47,7 @@ try {
     New-Item -ItemType Directory -Force -Path $outDir | Out-Null
     $debugKey = Join-Path $outDir 'debug.keystore'
     if (!(Test-Path -LiteralPath $debugKey) -and !$KeystorePath) {
-        Invoke-BuildCommand (Join-Path $JavaHome 'bin/keytool.exe') @('-genkeypair','-keystore',$debugKey,'-storepass','android','-keypass','android','-alias','androiddebugkey','-keyalg','RSA','-keysize','2048','-validity','10000','-dname','CN=Android Debug,O=Mizino,C=IR')
+        Invoke-BuildCommand (Join-Path $JavaHome 'bin/keytool.exe') @('-genkeypair','-keystore',$debugKey,'-storepass','android','-keypass','android','-alias','androiddebugkey','-keyalg','RSA','-keysize','2048','-validity','10000','-dname','CN=Android Debug,O=Servila,C=IR')
     }
     $env:MIZINO_DEBUG_KEYSTORE = $debugKey
     $env:MIZINO_RELEASE_KEYSTORE = $KeystorePath
@@ -65,7 +65,7 @@ try {
         $source = Join-Path (Get-Location) "app/build/outputs/apk/$variant/app-$variant.apk"
     } finally { Pop-Location }
     $suffix = if ($KeystorePath) { 'release' } elseif ($AllowHttp) { 'local-debug' } else { 'debug' }
-    $apk = Join-Path $outDir "mizino-companion-$suffix.apk"
+    $apk = Join-Path $outDir "servila-companion-$suffix.apk"
     Copy-Item -LiteralPath $source -Destination $apk -Force
     $tools = Get-ChildItem -LiteralPath (Join-Path $sdk 'build-tools') -Directory | Where-Object Name -Match '^\d+\.\d+\.\d+$' | Sort-Object { [version]$_.Name } -Descending | Select-Object -First 1
     if (!$tools) { throw 'Install Android SDK build-tools 35 or newer.' }

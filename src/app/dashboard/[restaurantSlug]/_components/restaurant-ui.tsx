@@ -17,6 +17,7 @@ import { EmptyState as SharedEmptyState } from "@/components/ui/empty-state";
 import type { PublicFontOption } from "@/lib/font-registry";
 import type { ActionResult } from "@/lib/action-result";
 import { formatLocalizedNumber, formatMoneyFromMinorUnits } from "@/lib/localization";
+import { servilaMenuColors } from "@/lib/theme-options";
 import { deleteMenuItem, saveMenuItem } from "../actions";
 import { ThemeDesignerFields } from "./theme-designer-fields";
 
@@ -182,11 +183,11 @@ export function ThemeForm({
       <ThemeDesignerFields fonts={fonts} theme={theme} />
       <fieldset aria-hidden="true" className="hidden" disabled>
       <FormSection title="رنگ‌ها">
-        <Field label="رنگ اصلی" name="primaryColor" type="color" defaultValue={theme?.primaryColor ?? "#16a34a"} />
-        <Field label="رنگ ثانویه" name="secondaryColor" type="color" defaultValue={theme?.secondaryColor ?? "#f5f1e8"} />
-        <Field label="رنگ تأکیدی" name="accentColor" type="color" defaultValue={theme?.accentColor ?? "#f59e0b"} />
-        <Field label="رنگ پس‌زمینه" name="backgroundColor" type="color" defaultValue={theme?.backgroundColor ?? "#ffffff"} />
-        <Field label="رنگ متن" name="textColor" type="color" defaultValue={theme?.textColor ?? "#111827"} />
+        <Field label="رنگ اصلی" name="primaryColor" type="color" defaultValue={theme?.primaryColor ?? servilaMenuColors.primaryColor} />
+        <Field label="رنگ ثانویه" name="secondaryColor" type="color" defaultValue={theme?.secondaryColor ?? servilaMenuColors.secondaryColor} />
+        <Field label="رنگ تأکیدی" name="accentColor" type="color" defaultValue={theme?.accentColor ?? servilaMenuColors.accentColor} />
+        <Field label="رنگ پس‌زمینه" name="backgroundColor" type="color" defaultValue={theme?.backgroundColor ?? servilaMenuColors.backgroundColor} />
+        <Field label="رنگ متن" name="textColor" type="color" defaultValue={theme?.textColor ?? servilaMenuColors.textColor} />
       </FormSection>
       <FormSection title="ظاهر">
         <Field label="فونت" name="fontFamily" defaultValue={theme?.fontFamily ?? "Inter"} />

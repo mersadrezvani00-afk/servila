@@ -217,10 +217,10 @@ function PaymentStatusBadge({
 }) {
   const className =
     status === "SUCCEEDED"
-      ? "border-emerald-200 bg-emerald-50 text-emerald-700"
+      ? "border-success-border bg-success-muted text-success"
       : status === "PENDING"
-        ? "border-amber-200 bg-amber-50 text-amber-700"
-        : "border-red-200 bg-red-50 text-red-700";
+        ? "border-warning-border bg-warning-muted text-warning"
+        : "border-destructive-border bg-destructive-muted text-destructive";
   return (
     <Badge className={className} variant="outline">
       {formatDisplayLabel(status)}

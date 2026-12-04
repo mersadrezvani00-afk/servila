@@ -27,6 +27,14 @@ export type ThemeColorPreset = {
   textColor: string;
 };
 
+export const servilaMenuColors = {
+  primaryColor: "#fa6744",
+  secondaryColor: "#272a31",
+  accentColor: "#b8bcc7",
+  backgroundColor: "#1f2126",
+  textColor: "#edf0f5",
+};
+
 const themeMetadataPrefix = "__MENU_THEME_META__";
 const themeMetadataPattern = /^\/\*__MENU_THEME_META__([\s\S]*?)\*\/\s*/;
 
@@ -39,6 +47,7 @@ export const defaultPublicMenuAppearance: PublicMenuThemeAppearance = {
 };
 
 export const publicMenuColorPresets: ThemeColorPreset[] = [
+  { name: "Servila", ...servilaMenuColors },
   {
     name: "Emerald",
     primaryColor: "#059669",
@@ -80,6 +89,43 @@ export const publicMenuColorPresets: ThemeColorPreset[] = [
     textColor: "#f8fafc",
   },
 ];
+
+function colorBrightness(hex: string) {
+  const rgb = /^#([\da-f]{3}|[\da-f]{6})$/i.exec(hex)?.[1];
+  if (!rgb) return null;
+
+  const expanded = rgb.length === 3 ? [...rgb].map((digit) => digit + digit).join("") : rgb;
+  const red = parseInt(expanded.slice(0, 2), 16);
+  const green = parseInt(expanded.slice(2, 4), 16);
+  const blue = parseInt(expanded.slice(4, 6), 16);
+
+  return red * 0.2126 + green * 0.7152 + blue * 0.0722;
+}
+
+export function getPublicMenuColors(
+  theme: Pick<ThemeColorPreset, "backgroundColor" | "textColor" | "secondaryColor">,
+  preferDark: boolean,
+) {
+  const backgroundBrightness = colorBrightness(theme.backgroundColor);
+  const textBrightness = colorBrightness(theme.textColor);
+  const hasDarkBackground = backgroundBrightness !== null && textBrightness !== null
+    && backgroundBrightness < textBrightness;
+
+  if (!preferDark || hasDarkBackground) {
+    return {
+      background: theme.backgroundColor,
+      text: theme.textColor,
+      surface: theme.secondaryColor,
+      dark: hasDarkBackground,
+    };
+  }
+
+  const background = `color-mix(in srgb, ${theme.backgroundColor} 12%, ${theme.textColor})`;
+  const text = `color-mix(in srgb, ${theme.textColor} 12%, ${theme.backgroundColor})`;
+  const surface = `color-mix(in srgb, ${theme.secondaryColor} 14%, ${background})`;
+
+  return { background, text, surface, dark: true };
+}
 
 export function radiusStyleToValue(radiusStyle: PublicMenuRadiusStyle) {
   switch (radiusStyle) {
@@ -180,7 +226,7 @@ function getMenuIllustrationBackground(pattern: keyof typeof menuIllustrationPat
   // Only a validated color may enter SVG markup; all paths are fixed locally.
   const stroke = /^#(?:[\da-f]{3}|[\da-f]{4}|[\da-f]{6}|[\da-f]{8})$/i.test(primaryColor)
     ? primaryColor
-    : "#e75c00";
+    : servilaMenuColors.primaryColor;
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="168" height="148" viewBox="0 0 168 148"><g fill="none" stroke="${stroke}" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" opacity="0.22">${menuIllustrationPaths[pattern]}<circle cx="80" cy="70" r="1"/><circle cx="154" cy="76" r="1"/></g></svg>`;
   return {
     backgroundImage: `url("data:image/svg+xml,${encodeURIComponent(svg)}")`,

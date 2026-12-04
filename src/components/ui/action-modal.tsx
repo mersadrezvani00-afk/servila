@@ -75,7 +75,7 @@ export function ActionModal({
         <div
           aria-labelledby={titleId}
           aria-modal="true"
-          className="fixed inset-0 z-[80] grid place-items-center bg-foreground/40 px-4 py-6 backdrop-blur-sm"
+          className="fixed inset-0 z-[80] grid place-items-center bg-black/60 px-4 py-6 backdrop-blur-sm"
           role="dialog"
         >
           <button aria-label="بستن" className="absolute inset-0 cursor-default" onClick={close} type="button" />

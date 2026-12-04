@@ -29,6 +29,7 @@ import {
   publicMenuRadiusStyleOptions,
   radiusStyleToValue,
   serializeThemeCustomCss,
+  servilaMenuColors,
 } from "@/lib/theme-options";
 import {
   requireRestaurantAccess,
@@ -629,11 +630,11 @@ async function saveThemeSettingsAction(formData: FormData) {
   const fallbackPath = safeReturnTo(formData, "/dashboard");
   const result = themeSchema.safeParse({
     restaurantSlug: toString(formData.get("restaurantSlug")),
-    primaryColor: toString(formData.get("primaryColor")) || "#16a34a",
-    secondaryColor: toString(formData.get("secondaryColor")) || "#f5f1e8",
-    accentColor: toString(formData.get("accentColor")) || "#f59e0b",
-    backgroundColor: toString(formData.get("backgroundColor")) || "#ffffff",
-    textColor: toString(formData.get("textColor")) || "#111827",
+    primaryColor: toString(formData.get("primaryColor")) || servilaMenuColors.primaryColor,
+    secondaryColor: toString(formData.get("secondaryColor")) || servilaMenuColors.secondaryColor,
+    accentColor: toString(formData.get("accentColor")) || servilaMenuColors.accentColor,
+    backgroundColor: toString(formData.get("backgroundColor")) || servilaMenuColors.backgroundColor,
+    textColor: toString(formData.get("textColor")) || servilaMenuColors.textColor,
     fontFamily: toString(formData.get("fontFamily")) || "Inter",
     layoutDensity: toString(formData.get("layoutDensity")) || "default",
     cardStyle: toString(formData.get("cardStyle")) || "carded",

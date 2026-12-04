@@ -1,5 +1,7 @@
 import { Prisma, PrismaClient } from "@prisma/client";
 
+import { servilaMenuColors } from "../src/lib/theme-options";
+
 const prisma = new PrismaClient();
 
 const confirmationFlag = "--confirm-production-cleanup";
@@ -77,13 +79,9 @@ async function main() {
           status: "ACTIVE",
           themeSetting: {
             create: {
-              accentColor: "#e75c00",
-              backgroundColor: "#ffffff",
+              ...servilaMenuColors,
               borderRadius: "0.75rem",
               fontFamily: "IRANSansX",
-              primaryColor: "#e75c00",
-              secondaryColor: "#f7f7f7",
-              textColor: "#171717",
             },
           },
           timezone: "Asia/Tehran",
@@ -92,8 +90,8 @@ async function main() {
       });
 
       await transaction.platformSetting.updateMany({
-        data: { platformName: "میزینو" },
-        where: { platformName: "MenuPilot" },
+        data: { platformName: "سرویلا" },
+        where: { platformName: { in: ["میزینو", "Mizino", "سکو منو", "MenuPilot"] } },
       });
 
       return { admin, demoRestaurant };

@@ -174,7 +174,7 @@ export default async function AdminRestaurantsPage({
             فهرست رستوران‌ها در کنار پنل ایجاد، بدون ترکیب فرم‌های سنگین با محتوای عملیاتی.
           </p>
         </div>
-        <Button asChild className="rounded-xl bg-primary text-white hover:opacity-90">
+        <Button asChild className="rounded-xl bg-primary text-primary-foreground hover:opacity-90">
           <Link href="#create-restaurant">
             <Plus className="size-4" />
             ایجاد رستوران
@@ -202,7 +202,7 @@ export default async function AdminRestaurantsPage({
             <SelectField label="پلن" name="plan" value={plan} options={["all", ...plans.map((planRecord) => planRecord.id)]} labels={["همه پلن‌ها", ...plans.map((planRecord) => planRecord.name)]} />
             <SelectField label="مرتب‌سازی" name="sort" value={sort} options={["newest", "oldest", "name_asc", "most_orders", "most_revenue"]} labels={["جدیدترین", "قدیمی‌ترین", "نام A-Z", "بیشترین سفارش", "بیشترین درآمد"]} />
             <div className="flex gap-2 xl:col-span-3 xl:justify-end">
-              <Button className="rounded-xl bg-foreground text-white hover:opacity-90" type="submit">
+              <Button className="rounded-xl bg-foreground text-background hover:opacity-90" type="submit">
                 اعمال فیلتر
               </Button>
               <Button asChild className="rounded-xl" variant="ghost">
@@ -261,7 +261,7 @@ export default async function AdminRestaurantsPage({
                 <ImageUploadField label="کاور" name="coverUrl" />
               </div>
             </details>
-            <Button className="h-11 w-full rounded-xl bg-primary text-white hover:opacity-90" type="submit">
+            <Button className="h-11 w-full rounded-xl bg-primary text-primary-foreground hover:opacity-90" type="submit">
               <Plus className="size-4" />
               ایجاد رستوران
             </Button>

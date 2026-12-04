@@ -6,7 +6,7 @@ import { CustomerAccountPanel } from "@/components/public-menu/customer-account-
 import { getAvailablePublicFonts, findPublicFont } from "@/lib/font-registry";
 
 export const dynamic = "force-dynamic";
-export const metadata: Metadata = { title: "حساب مشتری | میزینو", robots: { index: false, follow: false } };
+export const metadata: Metadata = { title: "حساب مشتری", robots: { index: false, follow: false } };
 
 export default async function CustomerAccountPage({ params, searchParams }: { params: Promise<{ restaurantSlug: string }>; searchParams: Promise<{ returnTo?: string }> }) {
   const { restaurantSlug } = await params;

@@ -122,7 +122,7 @@ export function QrPrintStudio({
               بازگشت به تنظیمات
             </Button>
           </div>
-          <div className="grid max-h-[58vh] gap-5 overflow-y-auto rounded-xl bg-[#ece9e5] p-5 md:grid-cols-2">
+          <div className="grid max-h-[58vh] gap-5 overflow-y-auto rounded-xl bg-muted p-5 md:grid-cols-2">
             {selectedTables.map((table) => (
               <QrPrintCard
                 key={table.id}
@@ -170,15 +170,15 @@ export function QrPrintStudio({
                     className={cn(
                       "group relative rounded-xl border p-2 text-right transition-all duration-200 hover:z-10 hover:scale-[1.04] hover:shadow-xl",
                       selected
-                        ? "border-[#e75c00] bg-[#fff8f3] ring-2 ring-[#e75c00]/15"
-                        : "bg-white hover:border-[#e75c00]/30",
+                        ? "border-primary bg-accent ring-2 ring-primary/20"
+                        : "bg-card hover:border-primary/40",
                     )}
                     key={item.id}
                     onClick={() => setTemplate(item)}
                     type="button"
                   >
                     {selected ? (
-                      <span className="absolute left-3 top-3 z-10 grid size-6 place-items-center rounded-full bg-[#e75c00] text-white">
+                      <span className="absolute left-3 top-3 z-10 grid size-6 place-items-center rounded-full bg-primary text-primary-foreground">
                         <Check className="size-3.5" />
                       </span>
                     ) : null}
@@ -202,7 +202,7 @@ export function QrPrintStudio({
                   </p>
                 </div>
                 <button
-                  className="text-xs font-medium text-[#e75c00]"
+                  className="text-xs font-medium text-primary"
                   onClick={() =>
                     setSelectedIds(
                       selectedIds.length === tables.length
@@ -233,7 +233,7 @@ export function QrPrintStudio({
                     </span>
                     <input
                       checked={selectedIds.includes(table.id)}
-                      className="size-4 accent-[#e75c00]"
+                      className="size-4 accent-primary"
                       onChange={() => toggleTable(table.id)}
                       type="checkbox"
                     />
@@ -249,7 +249,7 @@ export function QrPrintStudio({
                   اندازه نمایش کوچک شده؛ خروجی نهایی A6 و QR برابر ۱۲۰۰px است.
                 </p>
               </div>
-              <div className="rounded-xl bg-[#ece9e5] p-5">
+              <div className="rounded-xl bg-muted p-5">
                 {previewTable ? (
                   <QrPrintCard
                     restaurant={restaurant}
@@ -257,7 +257,7 @@ export function QrPrintStudio({
                     template={template}
                   />
                 ) : (
-                  <div className="grid aspect-[105/148] place-items-center rounded-xl border border-dashed bg-white text-sm text-muted-foreground">
+                  <div className="grid aspect-[105/148] place-items-center rounded-xl border border-dashed bg-card text-sm text-muted-foreground">
                     یک میز انتخاب کنید
                   </div>
                 )}
@@ -300,7 +300,7 @@ function TemplateThumbnail({ template }: { template: QrPrintTemplate }) {
       }}
     >
       <div className="flex h-full flex-col items-center justify-between text-center">
-        <span className="text-[8px] font-semibold">میزینو</span>
+        <span className="text-[8px] font-semibold">سرویلا</span>
         <div className="grid size-16 place-items-center rounded-md bg-white p-1 shadow-sm">
           <div className="size-full bg-[repeating-linear-gradient(45deg,#111_0_2px,#fff_2px_4px)]" />
         </div>
@@ -414,7 +414,7 @@ function Logo({
   ) : (
     <span
       className={cn(
-        "mx-auto grid place-items-center bg-white/90 font-black text-[#e75c00]",
+        "mx-auto grid place-items-center bg-white/90 font-black text-[#a83822]",
         className,
       )}
       style={{
@@ -497,7 +497,7 @@ function buildQrPrintHtml({
     .logo { height: ${template.logo.size}px; object-fit: contain; width: ${template.logo.size}px; }
     .logo.badge { background: rgba(255,255,255,.92); border-radius: 999px; padding: 5px; }
     .logo.top { border-radius: 12px; }
-    .logo.fallback { align-items: center; color: #e75c00; display: flex; font-size: 26px; font-weight: 900; justify-content: center; }
+    .logo.fallback { align-items: center; color: #a83822; display: flex; font-size: 26px; font-weight: 900; justify-content: center; }
     h1 { font-size: 18px; margin: 0; }
     .heading p { font-size: 10px; margin: 5px 0 0; opacity: .72; }
     .qr-shell { background: #fff; border-radius: 16px; box-shadow: 0 4px 20px rgba(0,0,0,.08); padding: 8px; }

@@ -43,7 +43,7 @@ export async function api<T>(server: string, path: string, session?: Pick<Sessio
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
     });
     if (response.status === 204) return undefined as T;
-    if (!response.headers.get("content-type")?.includes("application/json")) throw new ApiError("این آدرس پاسخ API میزینو را برنمی‌گرداند؛ آدرس و نسخه سرور را بررسی کنید.", response.status);
+    if (!response.headers.get("content-type")?.includes("application/json")) throw new ApiError("این آدرس پاسخ API سرویلا را برنمی‌گرداند؛ آدرس و نسخه سرور را بررسی کنید.", response.status);
     const result = await response.json();
     if (!response.ok) throw new ApiError(result.error?.message || "درخواست انجام نشد.", response.status, result.error?.code);
     return result as T;

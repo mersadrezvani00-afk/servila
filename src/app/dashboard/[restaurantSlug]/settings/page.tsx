@@ -43,6 +43,7 @@ import { paymentProviderIsConfigured } from "@/lib/payments/provider-registry";
 import { getRestaurantPlanFeatureState } from "@/lib/plan-features";
 import { prisma } from "@/lib/prisma";
 import { getSMSGlobalState } from "@/lib/sms/global-state";
+import { servilaMenuColors } from "@/lib/theme-options";
 import {
   getRemainingDays,
   getSubscriptionDisplayStatus,
@@ -190,18 +191,18 @@ export default async function RestaurantSettingsPage({
           <CardHeader>
             <CardTitle>ظاهر و قالب</CardTitle>
             <CardDescription>
-              رنگ اصلی {theme?.primaryColor ?? "#16a34a"} · فونت{" "}
+              رنگ اصلی {theme?.primaryColor ?? servilaMenuColors.primaryColor} · فونت{" "}
               {theme?.fontFamily ?? "Inter"}
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
             <div className="grid grid-cols-5 gap-2">
               {[
-                theme?.primaryColor ?? "#16a34a",
-                theme?.secondaryColor ?? "#f5f1e8",
-                theme?.accentColor ?? "#f59e0b",
-                theme?.backgroundColor ?? "#ffffff",
-                theme?.textColor ?? "#111827",
+                theme?.primaryColor ?? servilaMenuColors.primaryColor,
+                theme?.secondaryColor ?? servilaMenuColors.secondaryColor,
+                theme?.accentColor ?? servilaMenuColors.accentColor,
+                theme?.backgroundColor ?? servilaMenuColors.backgroundColor,
+                theme?.textColor ?? servilaMenuColors.textColor,
               ].map((color, index) => (
                 <span
                   className="h-12 rounded-xl border"
@@ -378,13 +379,13 @@ export default async function RestaurantSettingsPage({
                   value: "OPEN",
                   title: "سفارش آزاد",
                   description: "کاربر مستقیماً وارد منو می‌شود و میز لازم نیست.",
-                  tone: "border-emerald-200 bg-emerald-50/60",
+                  tone: "border-success-border bg-success-muted/60",
                 },
                 {
                   value: "HYBRID",
                   title: "حالت ترکیبی",
                   description: "کاربر می‌تواند میز انتخاب کند یا بدون میز ادامه دهد.",
-                  tone: "border-sky-200 bg-sky-50/60",
+                  tone: "border-info-border bg-info-muted/60",
                 },
               ].map((mode) => (
                 <label
@@ -475,13 +476,13 @@ export default async function RestaurantSettingsPage({
           )}
 
           {pendingSubscription ? (
-            <div className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-800">
+            <div className="rounded-xl border border-warning-border bg-warning-muted p-4 text-sm text-warning">
               Payment pending verification. بعد از تأیید زرین‌پال، اشتراک
               به‌صورت خودکار فعال می‌شود.
             </div>
           ) : null}
           {!pendingSubscription && failedSubscription ? (
-            <div className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">
+            <div className="rounded-xl border border-destructive-border bg-destructive-muted p-4 text-sm text-destructive">
               Payment failed, please try again. آخرین تلاش برای خرید پلن{" "}
               {failedSubscription.plan.name} تأیید نشد.
             </div>
@@ -560,19 +561,19 @@ function SubscriptionStatusBadge({
 }) {
   const config = {
     active: {
-      className: "border-emerald-200 bg-emerald-50 text-emerald-700",
+      className: "border-success-border bg-success-muted text-success",
       label: "فعال",
     },
     expired: {
-      className: "border-neutral-200 bg-neutral-50 text-neutral-600",
+      className: "border-border bg-muted text-muted-foreground",
       label: "منقضی",
     },
     failed: {
-      className: "border-red-200 bg-red-50 text-red-700",
+      className: "border-destructive-border bg-destructive-muted text-destructive",
       label: "پرداخت ناموفق",
     },
     pending: {
-      className: "border-amber-200 bg-amber-50 text-amber-700",
+      className: "border-warning-border bg-warning-muted text-warning",
       label: "در انتظار تأیید",
     },
   }[status];

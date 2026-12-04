@@ -1,6 +1,8 @@
 import { Prisma, PrismaClient } from "@prisma/client";
 import { hash } from "bcryptjs";
 
+import { servilaMenuColors } from "../src/lib/theme-options";
+
 const prisma = new PrismaClient();
 
 function adminPassword() {
@@ -59,13 +61,9 @@ async function main() {
           status: "ACTIVE",
           themeSetting: {
             create: {
-              accentColor: "#e75c00",
-              backgroundColor: "#ffffff",
+              ...servilaMenuColors,
               borderRadius: "0.75rem",
               fontFamily: "IRANSansX",
-              primaryColor: "#e75c00",
-              secondaryColor: "#f7f7f7",
-              textColor: "#171717",
             },
           },
           timezone: "Asia/Tehran",
@@ -80,13 +78,13 @@ async function main() {
           defaultLocale: "fa-IR",
           defaultTimezone: "Asia/Tehran",
           key: "platform",
-          platformName: "میزینو",
+          platformName: "سرویلا",
         },
         update: {
           defaultCurrency: "TOMAN",
           defaultLocale: "fa-IR",
           defaultTimezone: "Asia/Tehran",
-          platformName: "میزینو",
+          platformName: "سرویلا",
         },
       });
 

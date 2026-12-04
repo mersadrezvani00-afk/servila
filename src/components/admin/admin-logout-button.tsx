@@ -10,7 +10,7 @@ export function AdminLogoutButton() {
 
   return (
     <Button
-      className="h-10 w-full justify-start rounded-xl border border-red-100 bg-red-50 text-red-700 shadow-none transition-colors hover:bg-red-100 hover:text-red-800"
+      className="h-10 w-full justify-start rounded-xl border border-destructive-border bg-destructive-muted text-destructive shadow-none transition-colors hover:bg-destructive-muted hover:text-destructive"
       disabled={pending}
       type="submit"
       variant="ghost"

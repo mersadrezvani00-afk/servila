@@ -250,7 +250,7 @@ export function WaiterRequestsInbox({
         </CardHeader>
         <CardContent>
           {soundEnabled && !soundUnlocked ? (
-            <p className="mb-4 text-xs text-amber-600">
+            <p className="mb-4 text-xs text-warning">
               برای فعال‌شدن صدای درخواست جدید، یک‌بار روی صفحه کلیک کنید.
             </p>
           ) : null}
@@ -409,7 +409,7 @@ function ToastMessage({ toast }: { toast: NonNullable<ToastState> }) {
     <div
       className={`fixed left-4 top-4 z-[60] rounded-2xl border px-4 py-3 text-sm shadow-lg ${
         toast.type === "error"
-          ? "border-red-200 bg-red-50 text-red-700"
+          ? "border-destructive-border bg-destructive-muted text-destructive"
           : "border-primary/20 bg-primary/10 text-primary"
       }`}
     >

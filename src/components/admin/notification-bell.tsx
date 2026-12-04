@@ -1,12 +1,13 @@
 "use client";
 
-import { Bell, CheckCheck, CircleAlert } from "lucide-react";
+import { CheckCheck, CircleAlert } from "lucide-react";
 
 import { markNotificationsRead } from "@/app/admin/actions";
+import { WorkspaceNotifications } from "@/components/dashboard/workspace-shell";
 import { Badge } from "@/components/ui/badge";
 import { ActionForm } from "@/components/ui/action-form";
 import { Button } from "@/components/ui/button";
-import { formatLocalizedDateTime, formatLocalizedNumber } from "@/lib/localization";
+import { formatLocalizedDateTime } from "@/lib/localization";
 import { cn } from "@/lib/utils";
 
 export type AdminNotification = {
@@ -20,8 +21,8 @@ export type AdminNotification = {
 
 const toneStyles: Record<AdminNotification["type"], string> = {
   INFO: "border-primary/20 bg-primary/10 text-primary",
-  WARNING: "border-amber-200 bg-amber-50 text-amber-700",
-  ERROR: "border-red-200 bg-red-50 text-red-700",
+  WARNING: "border-warning-border bg-warning-muted text-warning",
+  ERROR: "border-destructive-border bg-destructive-muted text-destructive",
   SUCCESS: "border-primary/20 bg-primary/10 text-primary",
 };
 
@@ -33,19 +34,7 @@ export function NotificationBell({
   const unreadCount = notifications.filter((notification) => !notification.readAt).length;
 
   return (
-    <details className="group relative">
-      <summary className="list-none">
-        <Button aria-label="اعلان‌های مدیریت" className="relative" size="icon" type="button" variant="outline">
-          <Bell className="size-4" />
-          {unreadCount > 0 ? (
-            <span className="absolute -right-1 -top-1 grid size-4 place-items-center rounded-full bg-destructive text-[10px] font-semibold text-white">
-              {unreadCount > 9 ? "۹+" : formatLocalizedNumber(unreadCount)}
-            </span>
-          ) : null}
-        </Button>
-      </summary>
-
-      <div className="absolute right-0 z-50 mt-3 w-[min(92vw,28rem)] overflow-hidden rounded-3xl border bg-background shadow-2xl">
+    <WorkspaceNotifications title="اعلان‌های مدیریت" unread={unreadCount}>
         <div className="flex items-center justify-between border-b px-4 py-3">
           <div>
             <p className="text-sm font-semibold">اعلان‌ها</p>
@@ -72,8 +61,7 @@ export function NotificationBell({
             <div className="p-6 text-center text-sm text-muted-foreground">هنوز اعلانی وجود ندارد.</div>
           )}
         </div>
-      </div>
-    </details>
+    </WorkspaceNotifications>
   );
 }
 

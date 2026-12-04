@@ -75,7 +75,7 @@ export function UserManagementDrawer({
                 <option value="SUPER_ADMIN">مدیر کل</option>
               </select>
             </div>
-            <Button className="bg-primary text-white hover:opacity-90" type="submit">ذخیره اطلاعات</Button>
+            <Button className="bg-primary text-primary-foreground hover:opacity-90" type="submit">ذخیره اطلاعات</Button>
           </ActionForm>
         </DrawerSection>
 
@@ -127,7 +127,7 @@ export function UserManagementDrawer({
                   <input name="id" type="hidden" value={membership.id} />
                   <input name="returnTo" type="hidden" value="/admin/users" />
                   <ConfirmSubmitButton
-                    className="w-full justify-start text-red-600 hover:bg-red-50"
+                    className="w-full justify-start text-destructive hover:bg-destructive-muted"
                     confirmMessage={`دسترسی ${membership.restaurant.name} از ${user.email} حذف شود؟`}
                     size="sm"
                     variant="ghost"
@@ -139,13 +139,13 @@ export function UserManagementDrawer({
               </div>
             ))}
             {user.restaurantUsers.length === 0 ? (
-              <div className="rounded-xl border border-dashed border-black/10 bg-muted/40 p-6 text-center text-sm text-muted-foreground">
+              <div className="rounded-xl border border-dashed border-border bg-muted/40 p-6 text-center text-sm text-muted-foreground">
                 دسترسی رستورانی وجود ندارد.
               </div>
             ) : null}
           </div>
 
-          <ActionForm action={saveRestaurantAccess} className="mt-4 grid gap-3 rounded-xl border border-dashed border-black/10 bg-muted/40 p-4">
+          <ActionForm action={saveRestaurantAccess} className="mt-4 grid gap-3 rounded-xl border border-dashed border-border bg-muted/40 p-4">
             <input name="userId" type="hidden" value={user.id} />
             <input name="returnTo" type="hidden" value="/admin/users" />
             <p className="text-sm font-semibold">افزودن دسترسی</p>
@@ -160,7 +160,7 @@ export function UserManagementDrawer({
               <option value="KITCHEN_STAFF">کارمند آشپزخانه</option>
             </select>
             <input name="isActive" type="hidden" value="on" />
-            <Button className="bg-foreground text-white hover:opacity-90" type="submit">افزودن دسترسی</Button>
+            <Button className="bg-foreground text-background hover:opacity-90" type="submit">افزودن دسترسی</Button>
           </ActionForm>
         </DrawerSection>
       </div>

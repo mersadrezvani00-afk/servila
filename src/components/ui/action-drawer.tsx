@@ -70,7 +70,7 @@ export function ActionDrawer({
           aria-labelledby={titleId}
           aria-modal="true"
           className={cn(
-            "fixed inset-0 z-[80] bg-foreground/35 backdrop-blur-sm",
+            "fixed inset-0 z-[80] bg-black/55 backdrop-blur-sm",
             !isOpen && "invisible pointer-events-none opacity-0",
           )}
           role="dialog"

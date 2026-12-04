@@ -57,6 +57,7 @@ export default async function AdminPaymentsPage({
         ...(query
           ? {
               OR: [
+                { id: { equals: query } },
                 { providerTransactionId: { contains: query, mode: "insensitive" } },
                 { providerPaymentId: { contains: query, mode: "insensitive" } },
                 { restaurant: { name: { contains: query, mode: "insensitive" } } },
@@ -262,7 +263,7 @@ export default async function AdminPaymentsPage({
                             {isLocallyEditableProvider(payment.provider) ? (
                               <PaymentForm payment={payment} restaurants={restaurants} />
                             ) : (
-                              <div className="rounded-xl border border-dashed border-black/10 bg-muted/40 p-4 text-sm leading-6 text-muted-foreground">
+                              <div className="rounded-xl border border-dashed border-border bg-muted/40 p-4 text-sm leading-6 text-muted-foreground">
                                 پرداخت‌های درگاهی فقط از طریق callback امن provider به‌روزرسانی می‌شوند و ویرایش دستی آن‌ها غیرفعال است.
                               </div>
                             )}
@@ -284,7 +285,7 @@ export default async function AdminPaymentsPage({
                           ) : null}
                         </ActionMenuSection>
                         {(payment.status === "FAILED" || payment.status === "SUCCEEDED") ? (
-                          <div className="my-2 h-px bg-black/[0.06]" />
+                          <div className="my-2 h-px bg-border" />
                         ) : null}
                         {payment.status === "FAILED" && isLocallyEditableProvider(payment.provider) ? (
                           <PaymentStatusForm payment={payment} status="PENDING">
@@ -306,8 +307,8 @@ export default async function AdminPaymentsPage({
                         {payment.status === "SUCCEEDED" && isLocallyEditableProvider(payment.provider) ? (
                           <PaymentStatusForm payment={payment} status="REFUNDED">
                             <ConfirmSubmitButton
-                              className="w-full justify-start text-red-600 hover:bg-red-50 hover:text-red-700"
-                              confirmMessage="وضعیت این پرداخت به بازپرداخت‌شده تغییر کند؟ این عملیات در میزینو ثبت و لاگ می‌شود."
+                              className="w-full justify-start text-destructive hover:bg-destructive-muted hover:text-destructive"
+                              confirmMessage="وضعیت این پرداخت به بازپرداخت‌شده تغییر کند؟ این عملیات در سرویلا ثبت و لاگ می‌شود."
                               confirmTitle="ثبت بازپرداخت"
                               size="sm"
                               variant="ghost"

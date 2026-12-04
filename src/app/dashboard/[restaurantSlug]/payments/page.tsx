@@ -256,7 +256,7 @@ async function RestaurantPaymentsContent({
                             <PaymentStatusBadge status={payment.status} />
                             {stuck ? (
                               <Badge
-                                className="border-amber-200 bg-amber-50 text-amber-700"
+                                className="border-warning-border bg-warning-muted text-warning"
                                 variant="outline"
                               >
                                 گیرکرده
@@ -361,13 +361,13 @@ function PaymentStatusBadge({ status }: { status: PaymentStatus }) {
     <Badge
       className={cn(
         status === "SUCCEEDED" &&
-          "border-emerald-200 bg-emerald-50 text-emerald-700",
+          "border-success-border bg-success-muted text-success",
         status === "PENDING" &&
-          "border-amber-200 bg-amber-50 text-amber-700",
+          "border-warning-border bg-warning-muted text-warning",
         status === "EXPIRED" &&
-          "border-slate-200 bg-slate-50 text-slate-700",
+          "border-border bg-muted text-muted-foreground",
         (status === "FAILED" || status === "CANCELED") &&
-          "border-red-200 bg-red-50 text-red-700",
+          "border-destructive-border bg-destructive-muted text-destructive",
       )}
       variant="outline"
     >

@@ -110,11 +110,11 @@ export default async function AdminUsersPage({ searchParams }: { searchParams: S
             <SelectField label="نقش" labels={["همه", "کاربر", "مدیر کل"]} name="role" options={["all", "USER", "SUPER_ADMIN"]} value={role} />
             <SelectField label="وضعیت" labels={["همه", "فعال", "غیرفعال"]} name="active" options={["all", "active", "inactive"]} value={active} />
             <SelectField label="دسترسی" labels={["همه", "دارای دسترسی", "بدون دسترسی"]} name="access" options={["all", "with_access", "without_access"]} value={access} />
-            <Button className="rounded-xl bg-foreground text-white hover:opacity-90" type="submit">اعمال فیلتر</Button>
+            <Button className="rounded-xl bg-foreground text-background hover:opacity-90" type="submit">اعمال فیلتر</Button>
           </form>
 
           <div className="overflow-x-auto">
-            <table className="min-w-full divide-y divide-black/[0.06]">
+            <table className="min-w-full divide-y divide-border">
               <thead className="bg-muted/40 text-xs text-muted-foreground">
                 <tr>
                   <th className="px-5 py-3 text-right">کاربر</th>
@@ -125,7 +125,7 @@ export default async function AdminUsersPage({ searchParams }: { searchParams: S
                   <th className="px-5 py-3 text-left">عملیات</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-black/[0.06]">
+              <tbody className="divide-y divide-border">
                 {paginatedUsers.map((user) => (
                   <tr className="transition-colors hover:bg-muted/40" key={user.id}>
                     <td className="px-5 py-4">
@@ -170,7 +170,7 @@ export default async function AdminUsersPage({ searchParams }: { searchParams: S
                 <option value="SUPER_ADMIN">مدیر کل</option>
               </select>
             </div>
-            <Button className="h-10 bg-primary text-white hover:opacity-90" type="submit">
+            <Button className="h-10 bg-primary text-primary-foreground hover:opacity-90" type="submit">
               <UserPlus className="size-4" />
               ایجاد کاربر
             </Button>
