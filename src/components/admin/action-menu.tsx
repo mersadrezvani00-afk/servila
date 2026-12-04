@@ -4,6 +4,7 @@ import Link from "next/link";
 import { MoreHorizontal } from "lucide-react";
 import type { CSSProperties, ReactNode } from "react";
 import { useEffect, useRef, useState } from "react";
+import { useFormStatus } from "react-dom";
 
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
@@ -115,5 +116,18 @@ export function ActionMenuLink({
     >
       {children}
     </Link>
+  );
+}
+
+export function ActionMenuSubmit({ action, children }: { action: () => Promise<void>; children: ReactNode }) {
+  return <form action={action}><ActionMenuSubmitButton>{children}</ActionMenuSubmitButton></form>;
+}
+
+function ActionMenuSubmitButton({ children }: { children: ReactNode }) {
+  const { pending } = useFormStatus();
+  return (
+    <Button className="min-h-11 w-full justify-start gap-0 rounded-xl px-3 font-normal hover:bg-muted" disabled={pending} type="submit" variant="ghost">
+      {children}
+    </Button>
   );
 }

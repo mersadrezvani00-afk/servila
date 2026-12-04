@@ -84,7 +84,7 @@ async function handleGet(request: Request, { params }: RouteParams) {
               if (closed) return;
               const authorized = await sseAccessIsCurrent({
                 allowedRoles,
-                allowSuperAdmin: access.isSuperAdmin,
+                adminWorkspaceTokenHash: access.adminWorkspaceTokenHash,
                 restaurantId: access.restaurant.id,
                 userId: access.user.id,
               });

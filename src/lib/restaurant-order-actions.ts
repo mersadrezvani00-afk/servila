@@ -50,9 +50,6 @@ export async function updateOrderStatus(formData: FormData, authorizedAccess?: R
   try {
     const access = authorizedAccess ?? await requireKitchenAccess(restaurantSlug);
     if (access.restaurant.slug !== restaurantSlug) throw new Error("Order not found.");
-    if (access.isSuperAdmin) {
-      return { success: false, message: "دسترسی مدیر کل برای عملیات آشپزخانه مجاز نیست.", errorCode: "FORBIDDEN" };
-    }
 
     if (!authorizedAccess) await validateRestaurantAccess(access.restaurant.id, KITCHEN_ACCESS_ROLES);
     await assertRestaurantPlanFeature(prisma, access.restaurant.id, "orders");

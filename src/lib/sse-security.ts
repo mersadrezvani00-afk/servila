@@ -1,5 +1,6 @@
 import type { RestaurantUserRole } from "@prisma/client";
 
+import { findAdminRestaurantWorkspace } from "@/lib/admin/restaurant-workspace";
 import { prisma } from "@/lib/prisma";
 import {
   getSecurityRedisClient,
@@ -81,23 +82,26 @@ export async function acquireSseConnection(userId: string, restaurantId: string)
 
 export async function sseAccessIsCurrent(input: {
   allowedRoles: readonly RestaurantUserRole[];
-  allowSuperAdmin?: boolean;
+  adminWorkspaceTokenHash?: string;
   restaurantId: string;
   userId: string;
 }) {
+  if (input.adminWorkspaceTokenHash) {
+    const workspace = await findAdminRestaurantWorkspace(input.userId, input.adminWorkspaceTokenHash);
+    return workspace?.restaurant.id === input.restaurantId;
+  }
+
   const user = await prisma.user.findUnique({
     where: { id: input.userId },
     select: { isActive: true, role: true },
   });
-  if (!user?.isActive) return false;
+  if (!user?.isActive || user.role === "SUPER_ADMIN") return false;
 
   const restaurant = await prisma.restaurant.findFirst({
     where: { id: input.restaurantId, status: "ACTIVE" },
     select: { id: true },
   });
   if (!restaurant) return false;
-
-  if (user.role === "SUPER_ADMIN") return input.allowSuperAdmin === true;
 
   const membership = await prisma.restaurantUser.findFirst({
     where: {

@@ -8,6 +8,7 @@ import type { ReactNode } from "react";
 import { toLatinDigits } from "@/lib/mobile-phone";
 import { buildPublicOrderPath } from "@/lib/public-order";
 import type { StaffPermission } from "@/lib/staff-permission-options";
+import { LeaveRestaurantWorkspaceButton } from "./leave-restaurant-workspace-button";
 import { RestaurantSwitcher } from "./restaurant-switcher";
 import { WorkspaceSearch } from "./workspace-search";
 import { WorkspaceAccount, WorkspaceNotifications, WorkspaceShell } from "./workspace-shell";
@@ -57,10 +58,11 @@ function restaurantLinks(restaurant: RestaurantOption, sections: Section[]): Wor
   }));
 }
 
-export function RestaurantWorkspace({ restaurants, accountName, logout, children }: {
+export function RestaurantWorkspace({ restaurants, accountName, logout, adminWorkspace, children }: {
   restaurants: RestaurantOption[];
   accountName: string;
   logout: () => Promise<void>;
+  adminWorkspace?: boolean;
   children: ReactNode;
 }) {
   const pathname = usePathname();
@@ -70,7 +72,7 @@ export function RestaurantWorkspace({ restaurants, accountName, logout, children
   const secondary = active ? restaurantLinks(active, operations) : [];
   const more = active ? restaurantLinks(active, moreSections) : [];
   const isOwner = currentRestaurant?.role === "RESTAURANT_OWNER";
-  const role = isOwner ? "صاحب رستوران" : currentRestaurant?.role === "KITCHEN_STAFF" ? "آشپزخانه" : active ? "کارمند رستوران" : "حساب کاربری";
+  const role = adminWorkspace ? "ادمین پلتفرم" : isOwner ? "صاحب رستوران" : currentRestaurant?.role === "KITCHEN_STAFF" ? "آشپزخانه" : active ? "کارمند رستوران" : "حساب کاربری";
   const canSearchMenu = active && active.permissions?.menu !== false;
   const baseHref = active ? "/dashboard/" + active.slug : null;
   const current = workspaceActiveLink(pathname, [...primary, ...secondary, ...more, profile]);
@@ -99,9 +101,12 @@ export function RestaurantWorkspace({ restaurants, accountName, logout, children
         footer={footer}
         groups={groups}
         homeHref={homeHref}
-        identity={<WorkspaceIdentity icon={<Store aria-hidden="true" size={18} />} note={currentRestaurant ? "رستوران فعال" : undefined} title={currentRestaurant?.name ?? "مدیریت رستوران"}>
-          {restaurants.length > 1 ? <><ChevronsUpDown aria-hidden="true" size={15} /><RestaurantSwitcher activeSlug={active?.slug} restaurants={restaurants} /></> : null}
-        </WorkspaceIdentity>}
+        identity={<>
+          <WorkspaceIdentity icon={<Store aria-hidden="true" size={18} />} note={currentRestaurant ? "رستوران فعال" : undefined} title={currentRestaurant?.name ?? "مدیریت رستوران"}>
+            {restaurants.length > 1 ? <><ChevronsUpDown aria-hidden="true" size={15} /><RestaurantSwitcher activeSlug={active?.slug} restaurants={restaurants} /></> : null}
+          </WorkspaceIdentity>
+          {adminWorkspace ? <LeaveRestaurantWorkspaceButton className="mt-2" /> : null}
+        </>}
         more={more}
       />}
     >

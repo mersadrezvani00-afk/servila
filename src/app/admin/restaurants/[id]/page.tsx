@@ -15,6 +15,7 @@ import { Label } from "@/components/ui/label";
 import { formatDisplayLabel, formatLocalizedDate, formatLocalizedDateTime, formatLocalizedNumber, formatMoneyFromMinorUnits } from "@/lib/localization";
 import { prisma } from "@/lib/prisma";
 import { requireAdminCrossTenantAccess } from "@/lib/tenant";
+import { openRestaurantWorkspace } from "../workspace-actions";
 import {
   cancelSubscription,
   deleteRestaurant,
@@ -118,11 +119,13 @@ export default async function AdminRestaurantDetailPage({
             <p className="mt-2 text-muted-foreground">/{restaurant.slug}</p>
           </div>
           <div className="flex flex-wrap gap-2">
-            <Button asChild variant="outline">
-              <Link href={`/dashboard/${restaurant.slug}`} target="_blank">
-                <ArrowRight className="size-4" /> Open workspace
-              </Link>
-            </Button>
+            {restaurant.status === "ACTIVE" ? (
+              <form action={openRestaurantWorkspace.bind(null, restaurant.id, { page: "overview" })}>
+                <Button className="min-h-11" type="submit" variant="outline">
+                  <ArrowRight aria-hidden="true" className="size-4" /> ورود به فضای کاری
+                </Button>
+              </form>
+            ) : null}
             <Button asChild variant="outline">
               <Link href={`/m/${restaurant.slug}/main`} target="_blank">
                 <Eye className="size-4" /> Open public menu

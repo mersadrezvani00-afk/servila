@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { CreditCard, Eye, Layers3, RotateCcw, Search, ShoppingCart, Undo2 } from "lucide-react";
 
-import { ActionMenu, ActionMenuLink, ActionMenuSection } from "@/components/admin/action-menu";
+import { ActionMenu, ActionMenuLink, ActionMenuSection, ActionMenuSubmit } from "@/components/admin/action-menu";
 import { ConfirmSubmitButton } from "@/components/admin/confirm-submit-button";
 import { CopyTransactionButton, UnavailablePaymentAction } from "@/components/admin/copy-transaction-button";
 import { FlashBanner } from "@/components/admin/flash-banner";
@@ -18,6 +18,7 @@ import { formatDisplayLabel, formatLocalizedDateTime, formatLocalizedNumber, for
 import { prisma } from "@/lib/prisma";
 import { requireAdminCrossTenantAccess } from "@/lib/tenant";
 import { savePayment } from "../actions";
+import { openRestaurantWorkspace } from "../restaurants/workspace-actions";
 
 type SearchParams = Promise<{
   q?: string;
@@ -272,10 +273,10 @@ export default async function AdminPaymentsPage({
                             <CopyTransactionButton value={payment.providerTransactionId ?? payment.providerPaymentId ?? payment.id} />
                           ) : null}
                           {payment.order ? (
-                            <ActionMenuLink href={`/dashboard/${payment.restaurant.slug}/orders?q=${payment.order.orderNumber}`}>
-                              <ShoppingCart className="ml-2 inline size-4" />
+                            <ActionMenuSubmit action={openRestaurantWorkspace.bind(null, payment.restaurant.id, { page: "orders", orderNumber: payment.order.orderNumber })}>
+                              <ShoppingCart aria-hidden="true" className="ml-2 size-4" />
                               مشاهده سفارش مرتبط
-                            </ActionMenuLink>
+                            </ActionMenuSubmit>
                           ) : null}
                           {payment.subscription ? (
                             <ActionMenuLink href={`/admin/restaurants/${payment.restaurant.id}#subscription`}>

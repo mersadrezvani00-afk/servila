@@ -1,4 +1,3 @@
-import { notFound } from "next/navigation";
 import { OrderStatus, Prisma } from "@prisma/client";
 
 import { prisma } from "@/lib/prisma";
@@ -15,7 +14,6 @@ export type KitchenOrder = Awaited<ReturnType<typeof getKitchenOrders>>["orders"
 
 export async function getKitchenOrders(restaurantSlug: string, now = new Date()) {
   const access = await requireKitchenAccess(restaurantSlug);
-  if (access.isSuperAdmin) notFound();
 
   const restaurant = await prisma.restaurant.findUniqueOrThrow({
     where: { id: access.restaurant.id },
@@ -130,7 +128,6 @@ const MANAGEMENT_STATUS_FILTERS: Record<string, OrderStatus[]> = {
 
 export async function getManagementOrders(restaurantSlug: string, filters: ManagementOrderFilters) {
   const access = await requireKitchenAccess(restaurantSlug);
-  if (access.isSuperAdmin) notFound();
 
   const pageSize = 20;
   const page = Math.max(1, Number(filters.page) || 1);

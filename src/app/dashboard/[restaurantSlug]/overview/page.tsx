@@ -34,7 +34,7 @@ export default async function RestaurantOverviewPage({ params }: { params: Promi
   const dates = dashboardCalendar(now, restaurant.timezone, locale);
   const count = (value: number) => formatLocalizedNumber(value, { locale });
   const base = "/dashboard/" + restaurant.slug;
-  const ordersHref = access.isSuperAdmin ? undefined : base + "/orders";
+  const ordersHref = base + "/orders";
   const submittedOrders: Prisma.OrderWhereInput = { restaurantId, status: { notIn: ["DRAFT", "AWAITING_PAYMENT"] } };
 
   const [revenue, todayOrders, openOrders, recentOrders, recentMenuItems, followup, launch] = await Promise.all([
@@ -56,25 +56,25 @@ export default async function RestaurantOverviewPage({ params }: { params: Promi
       take: 5,
       select: { id: true, name: true, updatedAt: true, isAvailable: true },
     }),
-    access.isSuperAdmin ? null : getRestaurantFollowup(restaurantId, restaurant.timezone, now),
-    access.isSuperAdmin ? null : getRestaurantLaunchProgress(restaurantId),
+    getRestaurantFollowup(restaurantId, restaurant.timezone, now),
+    getRestaurantLaunchProgress(restaurantId),
   ]);
   const todayRevenue = primaryDashboardMoney(amountByCurrency(revenue, dates.todayStart, dates.end), restaurant.currency, locale);
-  const followupCandidates: (Omit<DashboardFollowup, "count"> & { count: number | null })[] = followup ? [
+  const followupCandidates: (Omit<DashboardFollowup, "count"> & { count: number | null })[] = [
     { count: followup.late, label: "سفارش دیرکرده", detail: "در آشپزخانه نیازمند پیگیری است", href: base + "/orders?late=1", icon: Timer, tone: "bad" as const },
     { count: followup.openBills, label: "صورتحساب باز", detail: "مانده برای دریافت در صندوق", href: base + "/pos/bills?open=1", icon: ReceiptText, tone: "warn" as const },
     { count: followup.lowStock, label: "کمبود موجودی", detail: "نیازمند شارژ یا شمارش امروز", href: base + "/inventory?low=1", icon: Package, tone: "neutral" as const },
     { count: followup.unassignedDelivery, label: "ارسال بدون مسئول", detail: "در انتظار تعیین مسئول ارسال", href: base + "/delivery?unassigned=1", icon: Truck, tone: "warn" as const },
     { count: followup.unverified, label: "پرداخت بلاتکلیف درگاه", detail: "در انتظار بررسی نتیجهٔ پرداخت", href: base + "/payments?status=verification", icon: CreditCard, tone: "warn" as const },
-  ] : [];
+  ];
   const followupItems = followupCandidates.filter((item): item is DashboardFollowup => item.count !== null);
   const commonCurrency = recentOrders[0]?.currency;
   const localAmountColumn = (commonCurrency === "IRR" || commonCurrency === "TOMAN") && recentOrders.every((order) => order.currency === commonCurrency);
-  const lateNote = followup?.late == null ? "در صف رسیدگی و آماده‌سازی" : count(followup.late) + " سفارش دیرکرده";
+  const lateNote = followup.late == null ? "در صف رسیدگی و آماده‌سازی" : count(followup.late) + " سفارش دیرکرده";
 
   return (
     <DashboardOverview
-      action={ordersHref ? { href: ordersHref, label: "مدیریت سفارش‌ها", icon: ClipboardList } : { href: "/admin/restaurants/" + restaurantId, label: "مدیریت رستوران", icon: ClipboardList }}
+      action={{ href: ordersHref, label: "مدیریت سفارش‌ها", icon: ClipboardList }}
       chartTitle="فروش پرداخت‌شده"
       date={dates.label}
       dateTime={dates.todayKey}
@@ -84,21 +84,21 @@ export default async function RestaurantOverviewPage({ params }: { params: Promi
       locale={locale}
       metrics={[
         { label: "فروش امروز", value: todayRevenue.value, unit: todayRevenue.unit, note: todayRevenue.otherAmounts.join("، ") || "پس از کسر بازگشت وجه", tone: "brand", icon: Wallet, href: base + "/analytics?period=today" },
-        { label: "سفارش‌های امروز", value: count(todayOrders), note: "از ابتدای روز", tone: "brand", icon: ClipboardList, href: ordersHref ? ordersHref + "?dateFrom=" + dates.todayKey + "&dateTo=" + dates.todayKey : undefined },
+        { label: "سفارش‌های امروز", value: count(todayOrders), note: "از ابتدای روز", tone: "brand", icon: ClipboardList, href: ordersHref + "?dateFrom=" + dates.todayKey + "&dateTo=" + dates.todayKey },
         { label: "سفارش‌های باز", value: count(openOrders), note: lateNote, tone: "bad", icon: CookingPot, href: ordersHref },
         { label: "آیتم‌های فعال منو", value: count(restaurant._count.menuItems), note: count(restaurant._count.categories) + " دستهٔ منو · " + count(restaurant._count.tables) + " میز", tone: "neutral", icon: Utensils, href: base + "/menu" },
       ]}
       recent={{
         title: "آخرین سفارش‌ها", columns: ["سفارش", localAmountColumn ? (commonCurrency === "TOMAN" ? "مبلغ (تومان)" : "مبلغ (ریال)") : "مبلغ", "زمان ثبت", "وضعیت"],
         empty: "با ثبت سفارش مهمان‌ها، آخرین سفارش‌ها اینجا نمایش داده می‌شوند.",
-        link: ordersHref ? { href: ordersHref, label: "همهٔ سفارش‌ها" } : undefined,
+        link: { href: ordersHref, label: "همهٔ سفارش‌ها" },
         rows: recentOrders.map((order) => ({
           id: order.id, label: "سفارش " + formatLocalizedNumber(order.orderNumber, { locale, useGrouping: false }),
           caption: (order.table?.name ?? (order.fulfillmentType ? formatDisplayLabel(order.fulfillmentType) : "بدون میز")) + " · " + count(order._count.items) + " آیتم",
           detail: localAmountColumn ? count(order.totalInCents) : formatOrderMoney(order.totalInCents, { currency: order.currency, locale }),
           date: dates.dateTime(order.createdAt), status: order.status === "READY" ? "آمادهٔ تحویل" : formatDisplayLabel(order.status),
           tone: orderTones[order.status] ?? "neutral",
-          href: ordersHref ? ordersHref + "?search=" + order.orderNumber : undefined,
+          href: ordersHref + "?search=" + order.orderNumber,
           icon: order.fulfillmentType === "TAKEAWAY" ? ShoppingBag : ReceiptText,
         })),
       }}
@@ -120,7 +120,7 @@ export default async function RestaurantOverviewPage({ params }: { params: Promi
           </ul>
         </DashboardDetails>
       ) : null}
-      {launch ? <DashboardDetails title={launch.next ? "راه‌اندازی رستوران · " + launch.next.label : "راه‌اندازی رستوران"}><RestaurantLaunchCard progress={launch} /></DashboardDetails> : null}
+      <DashboardDetails title={launch.next ? "راه‌اندازی رستوران · " + launch.next.label : "راه‌اندازی رستوران"}><RestaurantLaunchCard progress={launch} /></DashboardDetails>
       <DashboardDetails title="تغییرات اخیر منو">
         {recentMenuItems.length ? (
           <ul className="divide-y">

@@ -2,6 +2,7 @@ import { notFound, redirect } from "next/navigation";
 import type { RestaurantUserRole } from "@prisma/client";
 
 import { auth } from "@/auth";
+import { getAdminRestaurantWorkspace } from "@/lib/admin/restaurant-workspace";
 import { prisma } from "@/lib/prisma";
 import { assertRestaurantPlanFeature } from "@/lib/plan-features";
 
@@ -31,6 +32,7 @@ export type RestaurantAccess = {
   };
   role: RestaurantUserRole | "SUPER_ADMIN";
   isSuperAdmin: boolean;
+  adminWorkspaceTokenHash?: string;
 };
 
 export async function requireUser() {
@@ -72,26 +74,21 @@ export async function requireAdminCrossTenantAccess(
   return user;
 }
 
-export async function requireRestaurantAccess(
-  slug: string,
-  allowedRoles: readonly RestaurantUserRole[] = RESTAURANT_STAFF_ROLES,
-): Promise<RestaurantAccess> {
-  const user = await requireUser();
-
-  const restaurant = await prisma.restaurant.findUnique({
-    where: { slug },
-    select: { id: true, slug: true, name: true, status: true },
-  });
-
-  if (!restaurant) notFound();
-  if (restaurant.status !== "ACTIVE") notFound();
-
+async function findRestaurantAccess(
+  user: RestaurantAccess["user"],
+  restaurant: RestaurantAccess["restaurant"],
+  allowedRoles: readonly RestaurantUserRole[],
+): Promise<RestaurantAccess | null> {
   if (user.role === "SUPER_ADMIN") {
+    const workspace = await getAdminRestaurantWorkspace(user.id);
+    if (workspace?.restaurant.id !== restaurant.id || !allowedRoles.includes("RESTAURANT_OWNER")) return null;
+
     return {
       user,
       restaurant,
-      role: "SUPER_ADMIN",
+      role: "RESTAURANT_OWNER",
       isSuperAdmin: true,
+      adminWorkspaceTokenHash: workspace.tokenHash,
     };
   }
 
@@ -107,7 +104,7 @@ export async function requireRestaurantAccess(
     },
   });
 
-  if (!restaurantUser) notFound();
+  if (!restaurantUser) return null;
   if (restaurantUser.role !== "RESTAURANT_OWNER") await assertRestaurantPlanFeature(prisma, restaurant.id, "staff");
 
   return {
@@ -116,6 +113,22 @@ export async function requireRestaurantAccess(
     role: restaurantUser.role,
     isSuperAdmin: false,
   };
+}
+
+export async function requireRestaurantAccess(
+  slug: string,
+  allowedRoles: readonly RestaurantUserRole[] = RESTAURANT_STAFF_ROLES,
+): Promise<RestaurantAccess> {
+  const user = await requireUser();
+  const restaurant = await prisma.restaurant.findUnique({
+    where: { slug },
+    select: { id: true, slug: true, name: true, status: true },
+  });
+  if (!restaurant || restaurant.status !== "ACTIVE") notFound();
+
+  const access = await findRestaurantAccess(user, restaurant, allowedRoles);
+  if (!access) notFound();
+  return access;
 }
 
 export async function validateRestaurantAccess(
@@ -134,36 +147,11 @@ export async function validateRestaurantAccess(
     throw new Error("Unauthorized: restaurant is not active.");
   }
 
-  if (user.role === "SUPER_ADMIN") {
-    return {
-      user,
-      restaurant,
-      role: "SUPER_ADMIN",
-      isSuperAdmin: true,
-    };
-  }
-
-  const restaurantUser = await prisma.restaurantUser.findFirst({
-    where: {
-      userId: user.id,
-      restaurantId,
-      isActive: true,
-      role: { in: [...allowedRoles] },
-    },
-    select: { role: true },
-  });
-
-  if (!restaurantUser) {
+  const access = await findRestaurantAccess(user, restaurant, allowedRoles);
+  if (!access) {
     throw new Error("Unauthorized: you do not have access to this restaurant.");
   }
-  if (restaurantUser.role !== "RESTAURANT_OWNER") await assertRestaurantPlanFeature(prisma, restaurant.id, "staff");
-
-  return {
-    user,
-    restaurant,
-    role: restaurantUser.role,
-    isSuperAdmin: false,
-  };
+  return access;
 }
 
 export async function requireRestaurantOwner(slug: string) {

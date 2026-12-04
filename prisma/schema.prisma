@@ -187,6 +187,7 @@ model User {
   role            UserRole         @default(USER)
   isActive        Boolean          @default(true)
   restaurantUsers RestaurantUser[]
+  adminRestaurantWorkspaces AdminRestaurantWorkspace[]
   auditLogs       AuditLog[]       @relation("AuditLogActor")
   menuImportBatches MenuImportBatch[]
   notifications   Notification[]
@@ -228,6 +229,7 @@ model Restaurant {
   customerCampaignSetting CustomerCampaignSetting?
   customerCampaignDeliveries CustomerCampaignDelivery[]
   users           RestaurantUser[]
+  adminWorkspaces AdminRestaurantWorkspace[]
   publicSlugs     RestaurantPublicSlug[]
   categories      Category[]
   menuItems       MenuItem[]
@@ -272,6 +274,18 @@ model RestaurantUser {
   @@index([restaurantId, role, isActive])
   @@index([userId])
   @@index([role, isActive])
+}
+
+model AdminRestaurantWorkspace {
+  tokenHash    String     @id
+  userId       String
+  restaurantId String
+  expiresAt    DateTime
+  user         User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  restaurant   Restaurant @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+
+  @@index([userId, expiresAt])
+  @@index([restaurantId])
 }
 
 model RestaurantPublicSlug {

@@ -3,7 +3,8 @@
 import { Building2, Eye, Pencil, Trash2 } from "lucide-react";
 
 import { deleteRestaurant } from "@/app/admin/actions";
-import { ActionMenu, ActionMenuLink, ActionMenuSection } from "@/components/admin/action-menu";
+import { openRestaurantWorkspace } from "@/app/admin/restaurants/workspace-actions";
+import { ActionMenu, ActionMenuLink, ActionMenuSection, ActionMenuSubmit } from "@/components/admin/action-menu";
 import { ConfirmSubmitButton } from "@/components/admin/confirm-submit-button";
 import { ActionForm } from "@/components/ui/action-form";
 import { Badge } from "@/components/ui/badge";
@@ -92,10 +93,12 @@ export function RestaurantDirectoryTable({
                     <Pencil className="ml-2 inline size-4" />
                     ویرایش
                   </ActionMenuLink>
-                  <ActionMenuLink href={`/dashboard/${restaurant.slug}`} target="_blank">
-                    <Building2 className="ml-2 inline size-4" />
-                    فضای کاری
-                  </ActionMenuLink>
+                  {restaurant.status === "ACTIVE" ? (
+                    <ActionMenuSubmit action={openRestaurantWorkspace.bind(null, restaurant.id, { page: "overview" })}>
+                      <Building2 aria-hidden="true" className="ml-2 size-4" />
+                      ورود به فضای کاری
+                    </ActionMenuSubmit>
+                  ) : null}
                 </ActionMenuSection>
                 <div className="my-2 h-px bg-border" />
                 <ActionForm action={deleteRestaurant}>

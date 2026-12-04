@@ -1,8 +1,9 @@
-import { signOut } from "@/auth";
+import { auth, signOut } from "@/auth";
 import { AdminShellControls } from "@/components/admin/admin-shell-controls";
 import { AdminBreadcrumb, AdminSidebar } from "@/components/admin/admin-sidebar";
 import { NotificationBell } from "@/components/admin/notification-bell";
 import { WorkspaceAccount, WorkspaceShell } from "@/components/dashboard/workspace-shell";
+import { endAdminRestaurantWorkspace } from "@/lib/admin/restaurant-workspace";
 import { getPersistentAlertSnapshot } from "@/lib/operations-observability";
 import { prisma } from "@/lib/prisma";
 import { requireSuperAdmin } from "@/lib/tenant";
@@ -47,6 +48,8 @@ export default async function AdminLayout({ children }: { children: React.ReactN
 
   async function logout() {
     "use server";
+    const session = await auth();
+    if (session?.user?.role === "SUPER_ADMIN") await endAdminRestaurantWorkspace(session.user.id);
     await signOut({ redirectTo: "/sign-in" });
   }
 

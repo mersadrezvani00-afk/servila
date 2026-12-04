@@ -25,9 +25,6 @@ async function handleGet(request: Request, { params }: RouteParams) {
 
   try {
     const access = await requireKitchenAccess(restaurantSlug);
-    if (access.isSuperAdmin) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 403 });
-    }
     await assertRestaurantPlanFeature(prisma, access.restaurant.id, "orders");
     const { acquireSseConnection, sseAccessIsCurrent } = await import("@/lib/sse-security");
     const connection = await acquireSseConnection(access.user.id, access.restaurant.id);
@@ -87,6 +84,7 @@ async function handleGet(request: Request, { params }: RouteParams) {
               if (closed) return;
               const authorized = await sseAccessIsCurrent({
                 allowedRoles,
+                adminWorkspaceTokenHash: access.adminWorkspaceTokenHash,
                 restaurantId: access.restaurant.id,
                 userId: access.user.id,
               });
