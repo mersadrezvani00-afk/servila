@@ -6,8 +6,12 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from "react";
 import {
+  ArrowLeft,
+  ArrowUp,
   BellRing,
   CheckCircle2,
+  ChevronLeft,
+  Clock3,
   Coffee,
   Eye,
   Loader2,
@@ -22,6 +26,7 @@ import {
   Share2,
   ShoppingBag,
   ShoppingCart,
+  SlidersHorizontal,
   Trash2,
   UtensilsCrossed,
   Wifi,
@@ -30,6 +35,7 @@ import {
   UserRound,
 } from "lucide-react";
 
+import { BrandLogo } from "@/components/branding/brand-logo";
 import {
   createTableOrder,
   recoverTableOrder,
@@ -46,7 +52,7 @@ import { defaultRestaurantOperations, quoteDelivery } from "@/lib/restaurant-ope
 import { makeModifierCartLine, mergeModifierCartLine, modifierStartingPrice, reviewModifierCart, type ModifierCartLine, type ModifierSelection } from "@/lib/menu-modifiers";
 import { useCustomerAccount } from "@/components/public-menu/customer-account-panel";
 import { rewardDiscount, rewardDescription } from "@/lib/customer-account-options";
-import { getPublicMenuBackgroundStyle, getPublicMenuColors } from "@/lib/theme-options";
+import { getPublicMenuBackgroundStyle, getPublicMenuColors, getPublicMenuPrimaryText } from "@/lib/theme-options";
 import { useToast } from "@/components/ui/toast-provider";
 import { formatLocalizedNumber } from "@/lib/localization";
 import { menuCopy, menuMoney, menuUrlInLanguage } from "@/lib/guest-menu-copy";
@@ -71,6 +77,7 @@ import {
   type PublicRestaurantMenu,
   withAlpha,
 } from "@/lib/public-menu";
+import styles from "./public-menu.module.css";
 
 type PublicMenuClientProps = {
   checkoutScope?: string;
@@ -162,6 +169,7 @@ export function PublicMenuClient({
   const [query, setQuery] = useState("");
   const [foodLabel, setFoodLabel] = useState("");
   const [declaredAbsence, setDeclaredAbsence] = useState("");
+  const [foodFiltersOpen, setFoodFiltersOpen] = useState(false);
   const [activeCategory, setActiveCategory] = useState("all");
   const [alternativeId, setAlternativeId] = useState<string | null>(null);
   const [draftCart, setCart] = useState<unknown[]>([]);
@@ -222,6 +230,11 @@ export function PublicMenuClient({
     () => (valueInMinorUnits: number) => menuMoney(valueInMinorUnits, restaurant.currency, language, restaurant.locale),
     [restaurant.currency, restaurant.locale, language],
   );
+
+  function formatItemPrice(item: PublicMenuItem) {
+    const price = formatMoney(modifierStartingPrice(item.priceInCents, item.modifierGroups));
+    return item.modifierGroups?.length ? `${copy("از")} ${price}` : price;
+  }
 
   const storageKey = `menu-cart:${restaurant.slug}:${table?.code ?? "walk-in"}`;
   const checkoutStorageKey = `menu-checkout:${restaurant.id}:${checkoutScope ?? table?.code ?? ""}`;
@@ -418,9 +431,9 @@ export function PublicMenuClient({
   const buttonRadius =
     theme.radiusStyle === "pill" ? "999px" : theme.borderRadius;
   const { background: effectiveBackground, text: effectiveText, surface, dark } = getPublicMenuColors(theme, preferDark);
+  const primaryText = getPublicMenuPrimaryText(theme);
   const elevatedSurface = `color-mix(in srgb, ${surface} 90%, ${effectiveText} 10%)`;
-  const mutedText = `color-mix(in srgb, ${effectiveText} 62%, transparent)`;
-  const subtleText = `color-mix(in srgb, ${effectiveText} 45%, transparent)`;
+  const mutedText = `color-mix(in srgb, ${effectiveText} 72%, transparent)`;
   const border = `color-mix(in srgb, ${theme.primaryColor} 18%, transparent)`;
   const subtleBorder = `color-mix(in srgb, ${effectiveText} 10%, transparent)`;
   const shadow = `0 22px 65px ${dark ? "rgb(0 0 0 / 0.28)" : withAlpha(theme.textColor, "12")}`;
@@ -429,8 +442,14 @@ export function PublicMenuClient({
     "--menu-accent": theme.primaryColor,
     "--menu-bg": effectiveBackground,
     "--menu-border": border,
+    "--menu-control-radius": buttonRadius,
+    "--menu-field": `color-mix(in srgb, ${surface} 45%, ${effectiveBackground})`,
+    "--menu-item-gap": `${Math.max(6, spacing / 2)}px`,
     "--menu-muted": mutedText,
+    "--menu-price": `color-mix(in srgb, ${theme.primaryColor} 42%, ${effectiveText})`,
+    "--menu-primary-text": primaryText,
     "--menu-radius": radius,
+    "--menu-section-gap": `${spacing + 6}px`,
     "--menu-surface": surface,
     "--menu-text": effectiveText,
     backgroundColor: effectiveBackground,
@@ -453,7 +472,7 @@ export function PublicMenuClient({
   const primaryButtonStyle: CSSProperties = {
     backgroundColor: theme.primaryColor,
     borderRadius: buttonRadius,
-    color: effectiveBackground,
+    color: primaryText,
   };
 
   const effectiveTable =
@@ -474,6 +493,14 @@ export function PublicMenuClient({
       : filteredCategories.filter(
           (category) => category.slug === activeCategory,
         );
+  const featuredItems = activeCategory === "all" && !normalizedQuery && !foodFiltered
+    ? menuCategories.flatMap(category => category.menuItems
+      .filter(item => item.isFeatured && item.isAvailable && item.imageUrl)
+      .map(item => ({ item, category }))).slice(0, 2)
+    : [];
+  const featuredCategory = featuredItems.every(entry => entry.category.id === featuredItems[0]?.category.id)
+    ? featuredItems[0]?.category
+    : undefined;
   const hasPublishedItems = restaurant.categories.some(
     (category) => category.menuItems.length > 0,
   );
@@ -493,6 +520,11 @@ export function PublicMenuClient({
   const needsTableQr = restaurant.orderingEnabled && restaurant.orderMode === "TABLE" && !table;
   const canOrder = restaurant.orderingEnabled && (!needsTableQr || fulfillmentType !== "DINE_IN");
   const showCart = canOrder || checkout !== null || orderState.success || cartNeedsReview;
+  const showMobileCart = showCart && Boolean(cartCount > 0 || checkout || orderState.success || cartNeedsReview);
+  const showFoodFilters = foodOptions.labels.size > 0 || foodOptions.absences.size > 0;
+  const hasOrderingHours = Boolean(restaurant.orderingHours?.length);
+  const hasContact = Boolean(restaurant.address || restaurant.phone || hasOrderingHours);
+  const orderingUnavailableReason = restaurant.orderingMode === "ORDER_ACTIVE" ? restaurant.orderingUnavailableReason : undefined;
   const showDraft = !orderState.success || cartCount > 0 || cartNeedsReview;
   const needsCheckoutDetails = Boolean(pendingCheckout && !pendingCheckout.fields &&
     orderState.errorCode === "ORDER_ATTEMPT_NOT_FOUND");
@@ -692,6 +724,7 @@ export function PublicMenuClient({
   return (
     <main
       className="min-h-screen"
+      id="public-menu-top"
       data-card-style={theme.cardStyle ?? "carded"}
       data-color-mode={theme.colorMode ?? "light"}
       data-layout-density={density}
@@ -712,144 +745,54 @@ export function PublicMenuClient({
         </div>
       ) : null}
 
-      <header
-        className="relative overflow-hidden border-b"
-        style={{ borderColor: subtleBorder }}
-      >
-        {restaurant.coverUrl ? (
-          <img
-            alt=""
-            className="absolute inset-0 size-full object-cover"
-            src={restaurant.coverUrl}
-            style={{ opacity: dark ? 0.14 : 0.1 }}
-          />
-        ) : null}
-        <div
-          className="absolute inset-0"
-          style={{
-            background: `linear-gradient(135deg, ${withAlpha(theme.primaryColor, "20")}, transparent 58%)`,
-          }}
-        />
-        <div
-          className="relative mx-auto flex w-full max-w-7xl items-start justify-between px-4 py-6 sm:px-6 lg:px-8"
-          style={{ gap: spacing }}
-        >
-          <div className="flex min-w-0 items-center" style={{ gap: spacing }}>
-            <div
-              className="grid size-16 shrink-0 place-items-center overflow-hidden border backdrop-blur sm:size-20"
-              style={{
-                backgroundColor: surface,
-                borderColor: border,
-                borderRadius: radius,
-                boxShadow: shadow,
-              }}
-            >
-              {restaurant.logoUrl ? (
-                <img
-                  alt={restaurant.name}
-                  className="size-full object-cover"
-                  src={restaurant.logoUrl}
-                />
-              ) : (
-                <UtensilsCrossed
-                  className="size-7"
-                  style={{ color: theme.primaryColor }}
-                />
-              )}
+      <header className={styles.masthead}>
+        {restaurant.coverUrl ? <img alt="" className={styles.cover} src={restaurant.coverUrl} /> : null}
+        <div className={`${styles.shell} ${styles.heroInner}`}>
+          <div className={styles.mastbar}>
+            <div className={styles.brand}>
+              {restaurant.logoUrl ? <img alt="" src={restaurant.logoUrl} /> : <UtensilsCrossed aria-hidden="true" className="size-4" />}
             </div>
-            <div className="min-w-0">
-              <div className="flex flex-wrap items-center gap-2">
-                <h1 className="truncate text-2xl font-black tracking-tight sm:text-3xl">
-                  {restaurant.name}
-                </h1>
-                {effectiveTable ? <span
-                  className="inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-xs font-semibold"
-                  style={{
-                    backgroundColor: withAlpha(theme.primaryColor, "12"),
-                    borderColor: border,
-                    color: theme.primaryColor,
-                  }}
-                >
-                  <Wifi className="size-3" />
-                  {copy("جلسه فعال")}
-                </span> : null}
-              </div>
-              {restaurant.description ? (
-                <p
-                  className="mt-2 max-w-2xl line-clamp-2 text-sm leading-6"
-                  style={{ color: mutedText }}
-                >
-                  {restaurant.description}
-                </p>
+            <div className={styles.heroTools} data-has-extras={Boolean(restaurant.menuSecondaryLanguage || restaurant.customerAccountEnabled)}>
+              {restaurant.menuSecondaryLanguage ? (
+                <MenuLanguageSelect secondary={restaurant.menuSecondaryLanguage} value={language} onChange={selectLanguage} style={fieldStyle} />
               ) : null}
-              <div className="mt-3 flex flex-wrap items-center gap-2 text-xs">
-                {effectiveTable ? (
-                  <span
-                    className="inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5"
-                    style={{
-                      backgroundColor: surface,
-                      borderColor: border,
-                    }}
-                  >
-                    <UtensilsCrossed className="size-3.5" />
-                    {copy("میز")} · <bdi>{effectiveTable.name}</bdi>
-                  </span>
-                ) : canOrder ? (
-                  <span
-                    className="inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5"
-                    style={{
-                      backgroundColor: surface,
-                      borderColor: border,
-                    }}
-                  >
-                    <Coffee className="size-3.5" />
-                    {copy("سفارش بدون میز")}
-                  </span>
-                ) : null}
-                {restaurant.address ? (
-                  <span
-                    className="hidden items-center gap-1.5 sm:inline-flex"
-                    style={{ color: mutedText }}
-                  >
-                    <MapPin className="size-3.5" />
-                    {restaurant.address}
-                  </span>
-                ) : null}
-                {restaurant.phone ? (
-                  <span
-                    className="hidden items-center gap-1.5 sm:inline-flex"
-                    style={{ color: mutedText }}
-                  >
-                    <Phone className="size-3.5" />
-                    {restaurant.phone}
-                  </span>
-                ) : null}
-              </div>
+              {restaurant.customerAccountEnabled ? (
+                <Link href={accountHref} className={styles.heroButton}>
+                  <UserRound aria-hidden="true" className="size-4" />
+                  {account?.customer ? copy("حساب من") : copy("ورود / عضویت")}
+                </Link>
+              ) : null}
+              <button aria-label={copy("اشتراک‌گذاری منو")} className={styles.heroButton} onClick={shareMenu} type="button">
+                <Share2 aria-hidden="true" className="size-4" />
+                <span className={styles.shareLabel}>{copy("اشتراک‌گذاری منو")}</span>
+              </button>
             </div>
           </div>
-          <div className="flex shrink-0 flex-wrap justify-end gap-2">
-          {restaurant.menuSecondaryLanguage ? <MenuLanguageSelect secondary={restaurant.menuSecondaryLanguage} value={language} onChange={selectLanguage} style={fieldStyle} /> : null}
-          {restaurant.customerAccountEnabled ? <Link href={accountHref} className="inline-flex min-h-11 items-center justify-center gap-2 border px-3 text-xs font-semibold" style={{ backgroundColor: surface, borderColor: border, borderRadius: buttonRadius }}><UserRound aria-hidden="true" className="size-4" /><span>{account?.customer ? copy("حساب من") : copy("ورود / عضویت")}</span></Link> : null}
-          <button
-            aria-label={copy("اشتراک‌گذاری منو")}
-            className="grid size-11 shrink-0 place-items-center border transition hover:scale-105"
-            onClick={shareMenu}
-            style={{
-              backgroundColor: surface,
-              borderColor: border,
-              borderRadius: buttonRadius,
-              color: effectiveText,
-            }}
-            type="button"
-          >
-            <Share2 className="size-4" />
-          </button>
+          <div className={styles.heroCaption}>
+            {effectiveTable ? (
+              <div className="mb-1 flex flex-wrap gap-2">
+                <span className={styles.heroChip}><Wifi aria-hidden="true" className="size-3" />{copy("جلسه فعال")}</span>
+                <span className={styles.heroChip}><UtensilsCrossed aria-hidden="true" className="size-3" />{copy("میز")} · <bdi>{effectiveTable.name}</bdi></span>
+              </div>
+            ) : canOrder ? (
+              <span className={styles.heroChip}><Coffee aria-hidden="true" className="size-3" />{copy("سفارش بدون میز")}</span>
+            ) : null}
+            <h1 className={styles.heroTitle} dir="auto">{restaurant.name}</h1>
+            {restaurant.description ? <p className={styles.heroDescription} dir="auto">{restaurant.description}</p> : null}
+            {hasContact ? (
+              <a className={styles.heroLink} href="#public-menu-info">
+                <MapPin aria-hidden="true" className="size-4" />
+                {copy(restaurant.address
+                  ? hasOrderingHours ? "نشانی و ساعت کار" : "نشانی رستوران"
+                  : hasOrderingHours ? "ساعات سفارش‌گیری" : "اطلاعات رستوران")}
+              </a>
+            ) : null}
           </div>
         </div>
       </header>
 
       {restaurant.orderMode === "HYBRID" ? (
-        <div className="mx-auto w-full max-w-7xl px-4 pt-5 sm:px-6 lg:px-8">
+        <div className={`${styles.shell} pt-4`}>
           <div
             className="grid max-w-sm grid-cols-2 border p-1"
             style={panelStyle}
@@ -893,124 +836,132 @@ export function PublicMenuClient({
       ) : null}
 
       <div
-        className={`mx-auto grid w-full max-w-7xl items-start px-4 py-5 sm:px-6 lg:px-8${showCart ? " lg:grid-cols-[minmax(0,1fr)_360px]" : ""}`}
+        className={`${styles.shell} ${styles.menuLayout} grid items-start${showCart ? " lg:grid-cols-[minmax(0,1fr)_360px]" : ""}`}
         style={{ gap: spacing * 1.5 }}
       >
         <div className="min-w-0">
           <div
-            className="sticky top-3 z-30 border p-3 backdrop-blur"
-            style={{
-              ...panelStyle,
-              backgroundColor: `color-mix(in srgb, ${surface} 88%, transparent)`,
-              boxShadow: `0 12px 35px ${dark ? "rgb(0 0 0 / 0.18)" : withAlpha(theme.textColor, "0D")}`,
-            }}
+            className={styles.toolbar}
+            data-compact-status={!restaurant.orderingEnabled && !orderingUnavailableReason}
+            data-filters-open={showFoodFilters && foodFiltersOpen}
           >
-            <div className="flex items-center gap-2">
-              <div className="relative min-w-0 flex-1">
-              <Search
-                className="pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2"
-                style={{ color: mutedText }}
-              />
-              <input
-                className="h-11 w-full border py-2 text-sm outline-none transition focus:ring-2"
-                aria-label={copy("جست‌وجوی منو")}
-                onChange={(event) => setQuery(event.target.value)}
-                placeholder={copy("جست‌وجوی غذا یا نوشیدنی...")}
-                style={{
-                  ...fieldStyle,
-                  outlineColor: theme.primaryColor,
-                  paddingInlineStart: "2.5rem",
-                  paddingInlineEnd: "1rem",
-                }}
-                value={query}
-              />
+            {!restaurant.orderingEnabled ? (
+              <div className={styles.status}>
+                <Eye aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
+                <div>
+                  <p className="font-bold">{copy(orderingUnavailableReason ? "سفارش‌گیری فعلاً در دسترس نیست" : "این منو فقط برای مشاهده است")}</p>
+                  {orderingUnavailableReason ? <p style={{ color: mutedText }}>{orderingUnavailableReason}</p> : null}
+                </div>
               </div>
-              <button aria-label={copy("تازه کردن موجودی منو")} className="grid size-11 shrink-0 place-items-center border disabled:opacity-50" disabled={!isOnline || menuRefreshing} onClick={refreshMenu} style={fieldStyle} title={copy("تازه کردن موجودی منو")} type="button">
+            ) : needsTableQr ? (
+              <div className={styles.status}>
+                <QrCode aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
+                <p>{copy("برای سفارش در محل، کد QR روی میز خود را اسکن کنید.")}</p>
+              </div>
+            ) : null}
+            <div className={`${styles.toolbarControls} flex items-center gap-2`}>
+              <div className="relative min-w-0 flex-1">
+                <Search aria-hidden="true" className="pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2" style={{ color: mutedText }} />
+                <input
+                  aria-label={copy("جست‌وجوی منو")}
+                  className={styles.searchField}
+                  onChange={(event) => setQuery(event.target.value)}
+                  placeholder={copy("جست‌وجوی غذا یا نوشیدنی...")}
+                  type="search"
+                  value={query}
+                />
+              </div>
+              {showFoodFilters ? (
+                <button
+                  aria-controls="public-menu-food-filters"
+                  aria-expanded={foodFiltersOpen}
+                  aria-label={copy("فیلتر غذا")}
+                  className={styles.toolbarButton}
+                  data-filtered={foodFiltered}
+                  onClick={() => setFoodFiltersOpen(open => !open)}
+                  type="button"
+                >
+                  <SlidersHorizontal aria-hidden="true" className="size-4" />
+                  <span className={styles.filterLabel}>{copy("فیلتر غذا")}</span>
+                </button>
+              ) : null}
+              <button
+                aria-label={copy("تازه کردن موجودی منو")}
+                className={`${styles.toolbarButton} ${styles.iconButton} disabled:opacity-50`}
+                disabled={!isOnline || menuRefreshing}
+                onClick={refreshMenu}
+                title={copy("تازه کردن موجودی منو")}
+                type="button"
+              >
                 {menuRefreshing ? <Loader2 aria-hidden="true" className="size-4 animate-spin" /> : <RefreshCw aria-hidden="true" className="size-4" />}
               </button>
             </div>
-            {foodOptions.labels.size || foodOptions.absences.size ? (
-              <div className="mt-3 grid gap-2 sm:grid-cols-2">
+            {showFoodFilters ? (
+              <div className={styles.filterPanel} hidden={!foodFiltersOpen} id="public-menu-food-filters">
                 {foodOptions.labels.size ? <label className="grid gap-1 text-xs font-medium" htmlFor="menu-food-label">{copy("برچسب غذای پایه")}
-                  <select id="menu-food-label" className="min-h-10 w-full min-w-0 border px-2" style={fieldStyle} value={activeFoodLabel} onChange={event => setFoodLabel(event.target.value)}>
+                  <select id="menu-food-label" className="min-h-11 w-full min-w-0 border px-2" style={fieldStyle} value={activeFoodLabel} onChange={event => setFoodLabel(event.target.value)}>
                     <option value="">{copy("همهٔ برچسب‌ها")}</option>{[...foodOptions.labels].map(([key, label]) => <option key={key} value={key}>{label}</option>)}
                   </select>
                 </label> : null}
                 {foodOptions.absences.size ? <label className="grid gap-1 text-xs font-medium" htmlFor="menu-food-absence">{copy("نبود اعلام‌شده در غذای پایه")}
-                  <select id="menu-food-absence" className="min-h-10 w-full min-w-0 border px-2" style={fieldStyle} value={activeAbsence} onChange={event => setDeclaredAbsence(event.target.value)}>
+                  <select id="menu-food-absence" className="min-h-11 w-full min-w-0 border px-2" style={fieldStyle} value={activeAbsence} onChange={event => setDeclaredAbsence(event.target.value)}>
                     <option value="">{copy("همهٔ موارد")}</option>{[...foodOptions.absences].map(([key, label]) => <option key={key} value={key}>{label}</option>)}
                   </select>
                 </label> : null}
               </div>
             ) : null}
-            <nav
-              aria-label={copy("دسته‌بندی‌های منو")}
-              className="mt-3 flex gap-2 overflow-x-auto pb-1"
-            >
-              <CategoryButton
-                active={activeCategory === "all"}
-                backgroundColor={effectiveBackground}
-                borderColor={border}
-                label={copy("همه")}
-                onClick={() => selectCategory("all")}
-                primaryColor={theme.primaryColor}
-                radius={buttonRadius}
-                textColor={effectiveText}
-              />
-              {menuCategories.map((category) => (
+            <nav aria-label={copy("دسته‌بندی‌های منو")} className={styles.categoryNav}>
+              <CategoryButton active={activeCategory === "all"} label={copy("همه")} onClick={() => selectCategory("all")} />
+              {menuCategories.map(category => (
                 <CategoryButton
                   active={activeCategory === category.slug}
-                  backgroundColor={effectiveBackground}
-                  borderColor={border}
                   key={category.id}
                   label={category.name}
                   onClick={() => selectCategory(category.slug)}
-                  primaryColor={theme.primaryColor}
-                  radius={buttonRadius}
-                  textColor={effectiveText}
                 />
               ))}
             </nav>
-            {language !== "fa" ? <p className="mt-2 text-xs" style={{ color: mutedText }}>{copy("متن‌هایی که ترجمه ندارند به فارسی نمایش داده می‌شوند.")}</p> : null}
+            {language !== "fa" ? <p className="col-span-full mt-1 text-xs" style={{ color: mutedText }}>{copy("متن‌هایی که ترجمه ندارند به فارسی نمایش داده می‌شوند.")}</p> : null}
           </div>
 
-          {!restaurant.orderingEnabled ? (
-            <div
-              className="mt-5 flex items-start gap-3 border p-4 text-sm"
-              style={panelStyle}
-            >
-              <Eye
-                className="mt-0.5 size-5 shrink-0"
-                style={{ color: theme.primaryColor }}
-              />
-              <div>
-                <p className="font-bold">{restaurant.orderingUnavailableReason ? copy("سفارش‌گیری فعلاً در دسترس نیست") : copy("این منو فقط برای مشاهده است")}</p>
-                <p className="mt-1 text-xs leading-6" style={{ color: mutedText }}>
-                  {restaurant.orderingUnavailableReason || copy("سفارش‌گیری آنلاین در حال حاضر برای این رستوران فعال نیست.")}
-                </p>
+          {featuredItems.length > 0 ? (
+            <section aria-labelledby="public-menu-featured" className={styles.spotlight}>
+              <div className={styles.sectionHeading}>
+                <h2 className={styles.sectionTitle} id="public-menu-featured">{copy("پیشنهادهای ویژه")}</h2>
+                <a className={styles.sectionLink} href={featuredCategory ? `#category-${featuredCategory.slug}` : "#public-menu-catalog"}>
+                  <bdi>{featuredCategory?.name ?? copy("مشاهدهٔ منو")}</bdi>
+                  <ArrowLeft aria-hidden="true" className="size-3.5 ltr:rotate-180" />
+                </a>
               </div>
-            </div>
-          ) : needsTableQr ? (
-            <div className="mt-5 flex items-start gap-3 border p-4 text-sm" style={panelStyle}>
-              <QrCode aria-hidden="true" className="mt-0.5 size-5 shrink-0" style={{ color: theme.primaryColor }} />
-              <p className="leading-6">{copy("برای سفارش در محل، کد QR روی میز خود را اسکن کنید.")}</p>
-            </div>
+              <div className={styles.spotlightCards} data-single={featuredItems.length === 1}>
+                {featuredItems.map(({ item }) => (
+                  <a className={styles.spotlightCard} href={`#menu-item-${item.id}`} key={item.id}>
+                    <img alt="" decoding="async" src={item.imageUrl ?? undefined} />
+                    <div className={styles.spotlightCaption}>
+                      <strong dir="auto" lang={item.translated?.name ? language : "fa"}>{item.name}</strong>
+                      <span>{formatItemPrice(item)}</span>
+                    </div>
+                  </a>
+                ))}
+              </div>
+            </section>
           ) : null}
 
-          <div className="mt-7" style={{ display: "grid", gap: spacing * 2 }}>
+          <div className={`${styles.catalog}${showCart ? "" : ` ${styles.catalogGrid}`}`} id="public-menu-catalog" tabIndex={-1}>
             {visibleCategories.length > 0 ? (
               visibleCategories.map((category) => {
                 const alternative = category.menuItems.find(item => item.isAvailable) ?? (foodFiltered ? undefined :
                   restaurant.categories.find(entry => entry.id === category.id)?.menuItems.find(item => item.isAvailable));
                 return (
                 <section
-                  className="scroll-mt-36"
+                  className={styles.category}
                   id={`category-${category.slug}`}
                   key={category.id}
+                  tabIndex={-1}
                 >
-                  <div className="mb-4 flex items-end justify-between gap-3">
-                    <div>
-                      <h2 className="text-xl font-black sm:text-2xl" dir="auto" lang={category.translated?.name ? language : "fa"}>
+                  <div className={styles.sectionHeading}>
+                    <div className="min-w-0">
+                      <h2 className={styles.sectionTitle} dir="auto" lang={category.translated?.name ? language : "fa"}>
                         {category.name}
                       </h2>
                       {category.description ? (
@@ -1024,22 +975,17 @@ export function PublicMenuClient({
                         </p>
                       ) : null}
                     </div>
-                    <span
-                      className="shrink-0 text-xs"
-                      style={{ color: subtleText }}
-                    >
+                    <span className="shrink-0 text-[0.6875rem]" style={{ color: mutedText }}>
                       {formatLocalizedNumber(category.menuItems.length, {
                         locale,
                       })}{" "}
                       {language === "en" && category.menuItems.length === 1 ? "item" : copy("مورد")}
                     </span>
                   </div>
-                  <div
-                    className={theme.cardStyle === "simple" ? "grid" : "grid items-start sm:grid-cols-2"}
-                    style={{ gap: spacing }}
-                  >
+                  <div className={`${styles.items}${theme.cardStyle === "simple" ? "" : ` ${styles.multiItemRows}`}`}>
                     {category.menuItems.map((item) => {
                       const line = cart.find((entry) => entry.id === item.id);
+                      const canCustomize = canOrder && item.isAvailable;
                       return (
                         <MenuItemCard
                           anchorId={`menu-item-${item.id}`}
@@ -1047,7 +993,7 @@ export function PublicMenuClient({
                           language={language}
                           cardStyle={theme.cardStyle}
                           key={item.id}
-                          price={`${item.modifierGroups?.length ? copy("از") + " " : ""}${formatMoney(modifierStartingPrice(item.priceInCents, item.modifierGroups))}`}
+                          price={formatItemPrice(item)}
                           details={<FoodInfoDisclosure info={item.foodInfo} language={language} mutedColor={mutedText} />}
                           availability={!item.isAvailable ? (
                             <div className="mt-2 text-xs leading-5" style={{ color: mutedText }}>
@@ -1067,7 +1013,17 @@ export function PublicMenuClient({
                           }}
                         >
                               {item.modifierGroups?.length ? (
-                                <button className="inline-flex min-h-11 items-center gap-2 px-3 py-2 text-xs font-bold disabled:opacity-50" disabled={cartEditLocked} onClick={() => setModifierItem({ itemId: item.id })} style={primaryButtonStyle} type="button">{canOrder && item.isAvailable ? <Plus aria-hidden="true" className="size-4" /> : <Eye aria-hidden="true" className="size-4" />}{canOrder && item.isAvailable ? copy("انتخاب گزینه‌ها") : copy("مشاهده گزینه‌ها")}</button>
+                                <button
+                                  className={`inline-flex min-h-11 items-center gap-1 text-xs font-bold disabled:opacity-50 ${canCustomize ? "px-3" : "hover:underline"}`}
+                                  disabled={cartEditLocked}
+                                  onClick={() => setModifierItem({ itemId: item.id })}
+                                  style={canCustomize ? primaryButtonStyle : { color: "var(--menu-price)" }}
+                                  type="button"
+                                >
+                                  {canCustomize ? <Plus aria-hidden="true" className="size-4" /> : null}
+                                  {copy(canCustomize ? "انتخاب گزینه‌ها" : "مشاهده گزینه‌ها")}
+                                  {!canCustomize ? <ChevronLeft aria-hidden="true" className="size-3.5 ltr:rotate-180" /> : null}
+                                </button>
                               ) : !canOrder ? null : line ? (
                                 <div
                                   className="flex items-center gap-1 border p-1"
@@ -1594,7 +1550,21 @@ export function PublicMenuClient({
         ) : null}
       </div>
 
-      {showCart && (cartCount > 0 || checkout || orderState.success || cartNeedsReview) ? (
+      <div className={`${styles.shell}${showMobileCart || effectiveTable ? " pb-28 lg:pb-16" : ""}`}>
+        {hasContact ? <RestaurantInfo restaurant={restaurant} language={language} /> : null}
+        <footer className={styles.footer}>
+          <div className="flex min-w-0 flex-wrap items-center gap-2">
+            <span>{copy("منوی دیجیتال با")}</span>
+            <span className={styles.brand}><BrandLogo language={language === "en" ? "en" : "fa"} /></span>
+          </div>
+          <a className={styles.sectionLink} href="#public-menu-top">
+            {copy("بالای منو")}
+            <ArrowUp aria-hidden="true" className="size-3.5" />
+          </a>
+        </footer>
+      </div>
+
+      {showMobileCart ? (
         <button
           className="fixed inset-x-4 bottom-4 z-50 flex h-14 items-center justify-between px-5 font-bold shadow-2xl transition hover:scale-[1.01] lg:hidden"
           onClick={() => setCartOpen(true)}
@@ -1753,10 +1723,11 @@ export function PublicMenuClient({
         onRefresh={isOnline ? refreshMenu : undefined}
         refreshing={menuRefreshing}
         showFoodInfo
+        menuImageUrl={openedModifierItem.imageUrl}
         confirmLabel={modifierItem.lineKey ? copy("ذخیره انتخاب‌ها") : copy("افزودن به سفارش")}
         formatMoney={formatMoney} onClose={() => setModifierItem(null)}
         onConfirm={canOrder && !cartEditLocked && openedModifierItem.isAvailable ? confirmModifierLine : undefined}
-        appearance={{ surface, text: effectiveText, mutedText, border, primary: theme.primaryColor, primaryText: effectiveBackground, radius, fontFamily: theme.fontFamily }}
+        appearance={{ surface, text: effectiveText, mutedText, border, primary: theme.primaryColor, primaryText, radius, fontFamily: theme.fontFamily }}
       /> : null}
     </main>
   );
@@ -1764,37 +1735,56 @@ export function PublicMenuClient({
 
 function CategoryButton({
   active,
-  backgroundColor,
-  borderColor,
   label,
   onClick,
-  primaryColor,
-  radius,
-  textColor,
 }: {
   active: boolean;
-  backgroundColor: string;
-  borderColor: string;
   label: string;
   onClick: () => void;
-  primaryColor: string;
-  radius: string;
-  textColor: string;
 }) {
   return (
     <button
-      className="shrink-0 border px-4 py-2 text-xs font-bold transition hover:-translate-y-0.5"
+      aria-pressed={active}
+      className={styles.categoryButton}
       onClick={onClick}
-      style={{
-        backgroundColor: active ? primaryColor : backgroundColor,
-        borderColor,
-        borderRadius: radius,
-        color: active ? backgroundColor : textColor,
-      }}
       type="button"
     >
-      {label}
+      <bdi>{label}</bdi>
     </button>
+  );
+}
+
+function RestaurantInfo({ restaurant, language }: { restaurant: PublicRestaurantMenu; language: MenuLanguage }) {
+  const { address, orderingHours, phone } = restaurant;
+  const { locale } = menuLanguages[language];
+  const copy = (message: string) => menuCopy(language, message);
+  const weekday = new Intl.DateTimeFormat(locale, { weekday: "long", timeZone: "UTC" });
+  const clock = new Intl.NumberFormat(locale, { minimumIntegerDigits: 2, useGrouping: false });
+  const formatTime = (time: string) => time.replace(/\d{2}/g, digits => clock.format(Number(digits)));
+
+  return (
+    <section aria-labelledby="public-menu-info-title" className={styles.contact} id="public-menu-info" tabIndex={-1}>
+      <h2 className="text-sm font-extrabold" id="public-menu-info-title">{copy("اطلاعات رستوران")}</h2>
+      <dl className={styles.contactList}>
+        {orderingHours?.length ? (
+          <div>
+            <dt><Clock3 aria-hidden="true" className="size-4" />{copy("ساعات سفارش‌گیری")}</dt>
+            <dd>
+              <ul>
+                {orderingHours.map(({ days, start, end }, index) => (
+                  <li className="flex flex-wrap gap-x-2" key={`${start}-${end}-${index}`}>
+                    <span>{days.map(day => weekday.format(new Date(Date.UTC(2024, 0, 7 + day)))).join(language === "en" ? ", " : "، ")}</span>
+                    <bdi dir="ltr" className="whitespace-nowrap">{formatTime(start)}–{formatTime(end)}</bdi>
+                  </li>
+                ))}
+              </ul>
+            </dd>
+          </div>
+        ) : null}
+        {address ? <div><dt><MapPin aria-hidden="true" className="size-4" />{copy("نشانی رستوران")}</dt><dd><bdi>{address}</bdi></dd></div> : null}
+        {phone ? <div><dt><Phone aria-hidden="true" className="size-4" />{copy("تلفن")}</dt><dd><bdi dir="ltr">{phone}</bdi></dd></div> : null}
+      </dl>
+    </section>
   );
 }
 

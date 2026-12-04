@@ -90,7 +90,7 @@ export const publicMenuColorPresets: ThemeColorPreset[] = [
   },
 ];
 
-function colorBrightness(hex: string) {
+function hexChannels(hex: string) {
   const rgb = /^#([\da-f]{3}|[\da-f]{6})$/i.exec(hex)?.[1];
   if (!rgb) return null;
 
@@ -98,8 +98,40 @@ function colorBrightness(hex: string) {
   const red = parseInt(expanded.slice(0, 2), 16);
   const green = parseInt(expanded.slice(2, 4), 16);
   const blue = parseInt(expanded.slice(4, 6), 16);
+  return [red, green, blue];
+}
 
+function colorBrightness(hex: string) {
+  const channels = hexChannels(hex);
+  if (!channels) return null;
+  const [red, green, blue] = channels;
   return red * 0.2126 + green * 0.7152 + blue * 0.0722;
+}
+
+function relativeLuminance(hex: string) {
+  const channels = hexChannels(hex);
+  if (!channels) return null;
+  const [red, green, blue] = channels.map((channel) => {
+    const value = channel / 255;
+    return value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
+  });
+  return red * 0.2126 + green * 0.7152 + blue * 0.0722;
+}
+
+export function getPublicMenuPrimaryText({
+  primaryColor, backgroundColor, textColor,
+}: Pick<ThemeColorPreset, "primaryColor" | "backgroundColor" | "textColor">) {
+  const primary = relativeLuminance(primaryColor);
+  if (primary === null) return backgroundColor;
+
+  for (const color of [backgroundColor, textColor]) {
+    const luminance = relativeLuminance(color);
+    if (luminance !== null && (Math.max(primary, luminance) + 0.05) / (Math.min(primary, luminance) + 0.05) >= 4.5) {
+      return color;
+    }
+  }
+
+  return primary > 0.179 ? "#000000" : "#ffffff";
 }
 
 export function getPublicMenuColors(

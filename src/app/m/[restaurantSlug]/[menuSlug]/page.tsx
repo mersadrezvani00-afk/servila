@@ -148,6 +148,7 @@ async function getPublicMenu(restaurantSlug: string): Promise<PublicRestaurantMe
     coverUrl: restaurant.coverUrl,
     phone: restaurant.phone,
     address: restaurant.address,
+    orderingHours: operations.hoursEnabled ? operations.weekly : undefined,
     currency: restaurant.currency,
     locale: restaurant.locale,
     menuSecondaryLanguage: language,

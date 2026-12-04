@@ -13,6 +13,7 @@ import type { ModifierGroup } from "@/lib/menu-modifiers";
 import type { FoodInfo } from "@/lib/menu-food-info";
 import type { PublicTakeawaySlot } from "@/lib/takeaway-options";
 import type { MenuTranslationTexts, SecondaryMenuLanguage } from "@/lib/menu-translations";
+import type { RestaurantOperations } from "@/lib/restaurant-operation-options";
 
 export type PublicMenuTheme = {
   primaryColor: string;
@@ -68,6 +69,7 @@ export type PublicRestaurantMenu = {
   coverUrl: string | null;
   phone: string | null;
   address: string | null;
+  orderingHours?: RestaurantOperations["weekly"];
   currency: string;
   locale: string;
   timezone: string;
@@ -83,7 +85,7 @@ export type PublicRestaurantMenu = {
   customerAccountEnabled?: boolean;
   orderingUnavailableReason?: string;
   menuSecondaryLanguage?: SecondaryMenuLanguage;
-  deliveryZones?: import("./restaurant-operation-options").RestaurantOperations["deliveryZones"];
+  deliveryZones?: RestaurantOperations["deliveryZones"];
   themeSetting: PublicMenuTheme | null;
   categories: PublicMenuCategory[];
 };

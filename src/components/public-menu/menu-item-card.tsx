@@ -41,10 +41,11 @@ export function MenuItemCard({
 }) {
   const compact = cardStyle === "simple";
   const vertical = cardStyle === "image-first";
+  const padding = Math.round(appearance.spacing * 0.65);
 
   return (
     <article
-      className={`menu-item-card group flex min-w-0 scroll-mt-52 overflow-hidden border transition duration-200 motion-safe:hover:-translate-y-0.5 ${vertical ? "flex-col" : "flex-row"} ${compact ? "items-center" : ""}`}
+      className={`menu-item-card group flex min-w-0 scroll-mt-56 overflow-hidden border ${vertical ? "flex-col" : compact ? "flex-row items-center" : "flex-row items-start"}`}
       data-item-card-style={cardStyle}
       id={anchorId}
       tabIndex={anchorId ? -1 : undefined}
@@ -53,17 +54,15 @@ export function MenuItemCard({
         color: appearance.text,
         borderColor: appearance.border,
         borderRadius: appearance.radius,
-        padding: compact ? appearance.spacing : undefined,
-        gap: compact ? appearance.spacing : undefined,
-        boxShadow: compact ? "none" : `0 8px 24px color-mix(in srgb, ${appearance.text} 5%, transparent)`,
+        padding: vertical ? undefined : padding,
+        gap: vertical ? undefined : padding,
       }}
     >
       {item.imageUrl ? (
         <div
-          className={`relative shrink-0 overflow-hidden ${compact ? "size-16 sm:size-20" : vertical ? "aspect-[16/10] w-full" : "w-[30%] max-w-36 self-stretch"}`}
+          className={`relative shrink-0 overflow-hidden ${vertical ? "aspect-[16/10] w-full" : compact ? "size-16 sm:size-[4.5rem]" : "size-[4.5rem] sm:size-20"}`}
           style={{
-            borderRadius: compact ? appearance.radius : undefined,
-            minHeight: !compact && !vertical ? 160 : undefined,
+            borderRadius: vertical ? undefined : `min(${appearance.radius}, 0.625rem)`,
           }}
         >
           <img
@@ -76,18 +75,18 @@ export function MenuItemCard({
         </div>
       ) : null}
       <div
-        className={`flex min-w-0 flex-1 ${compact ? "flex-row flex-wrap items-center gap-x-5 gap-y-3" : "flex-col"}`}
-        style={{ padding: compact ? undefined : appearance.spacing }}
+        className={`flex min-w-0 flex-1 ${compact ? "flex-row flex-wrap items-center gap-x-4 gap-y-2" : "flex-col"}`}
+        style={{ padding: vertical ? padding : undefined }}
       >
         <div className={`min-w-0 flex-1 ${compact ? "basis-40" : ""}`}>
-          <div className="flex flex-wrap items-center gap-2">
-            <h3 className="break-words font-bold" dir="auto" lang={item.translated?.name ? language : "fa"}>{item.name}</h3>
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+            <h3 className="min-w-0 break-words text-sm leading-6 font-extrabold sm:text-[0.9375rem]" dir="auto" lang={item.translated?.name ? language : "fa"}>{item.name}</h3>
             {item.isFeatured ? (
               <span
                 className="rounded-full px-2 py-0.5 text-[10px] font-bold"
                 style={{
                   backgroundColor: `color-mix(in srgb, ${appearance.accent} 11%, transparent)`,
-                  color: appearance.accent,
+                  color: `color-mix(in srgb, ${appearance.accent} 42%, ${appearance.text})`,
                 }}
               >
                 {menuCopy(language, "پیشنهاد ویژه")}
@@ -98,7 +97,7 @@ export function MenuItemCard({
             <p
               dir="auto"
               lang={item.translated?.description ? language : "fa"}
-              className={`mt-2 break-words text-xs leading-6 ${compact ? "line-clamp-1" : "line-clamp-2"}`}
+              className={`break-words text-xs leading-5 ${compact ? "line-clamp-1" : "line-clamp-2"}`}
               style={{ color: appearance.mutedText }}
             >
               {item.description}
@@ -108,10 +107,10 @@ export function MenuItemCard({
           {availability}
         </div>
         <div
-          className={`flex max-w-full flex-wrap items-center gap-x-4 gap-y-3 ${compact ? "ms-auto justify-end" : "mt-auto justify-between pt-4"}`}
-          style={vertical ? { borderTop: `1px solid ${appearance.border}`, marginTop: appearance.spacing } : undefined}
+          className={`flex max-w-full flex-wrap items-center gap-x-3 gap-y-1 ${compact ? "ms-auto justify-end" : "justify-between pt-1.5"}`}
+          style={vertical ? { borderTop: `1px solid ${appearance.border}`, marginTop: padding } : undefined}
         >
-          <span className="font-black" style={vertical ? { color: appearance.primary } : undefined}>{price}</span>
+          <span className="text-sm font-black" style={{ color: `color-mix(in srgb, ${appearance.primary} 42%, ${appearance.text})` }}>{price}</span>
           {children}
         </div>
       </div>

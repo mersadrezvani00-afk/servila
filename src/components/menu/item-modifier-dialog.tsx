@@ -1,4 +1,5 @@
 "use client";
+/* eslint-disable @next/next/no-img-element */
 
 import { useEffect, useId, useMemo, useRef, useState, type CSSProperties } from "react";
 import { Check, Loader2, RefreshCw, X } from "lucide-react";
@@ -18,7 +19,7 @@ const noStockRestrictions: string[] = [];
 
 // The same native modal, rules, selection IDs and pricing are used in menu and POS.
 // Native dialog supplies focus containment, Escape and top-layer placement.
-export function ItemModifierDialog({ item, initialSelections = [], stockUnavailableOptionIds = noStockRestrictions, unavailableMessage, onRefresh, refreshing = false, showFoodInfo = false, language = "fa", formatMoney, onClose, onConfirm, confirmLabel, appearance = defaultAppearance }: {
+export function ItemModifierDialog({ item, initialSelections = [], stockUnavailableOptionIds = noStockRestrictions, unavailableMessage, onRefresh, refreshing = false, showFoodInfo = false, menuImageUrl, language = "fa", formatMoney, onClose, onConfirm, confirmLabel, appearance = defaultAppearance }: {
   item: Item;
   initialSelections?: ModifierSelection[];
   stockUnavailableOptionIds?: string[];
@@ -26,6 +27,7 @@ export function ItemModifierDialog({ item, initialSelections = [], stockUnavaila
   onRefresh?: () => void;
   refreshing?: boolean;
   showFoodInfo?: boolean;
+  menuImageUrl?: string | null;
   language?: MenuLanguage;
   formatMoney: (amount: number) => string;
   onClose: () => void;
@@ -81,8 +83,15 @@ export function ItemModifierDialog({ item, initialSelections = [], stockUnavaila
           </div>
         </header>
         <div className="min-h-0 space-y-5 overflow-y-auto overscroll-contain p-5">
+          {menuImageUrl ? (
+            <img alt="" className="aspect-[2/1] w-full object-cover" decoding="async" src={menuImageUrl} style={{ borderRadius: appearance.radius }} />
+          ) : null}
           <p className="flex justify-between gap-2 text-sm"><span style={{ color: appearance.mutedText }}>{copy("مبلغ پایه")}</span><b>{formatMoney(item.priceInCents)}</b></p>
-          {showFoodInfo ? <section aria-label={copy("اطلاعات غذای پایه")}><FoodInfoDisclosure info={item.foodInfo} language={language} mutedColor={appearance.mutedText} /></section> : null}
+          {showFoodInfo ? (
+            <section aria-label={copy("اطلاعات غذای پایه")} className="border px-3 py-2" style={{ borderColor: appearance.border, borderRadius: appearance.radius }}>
+              <FoodInfoDisclosure info={item.foodInfo} language={language} mutedColor={appearance.mutedText} expanded />
+            </section>
+          ) : null}
           {groups.map((group) => {
             const count = validSelections.filter((entry) => entry.groupId === group.id).length;
             const translated = language !== "fa" ? item.translated?.groups?.[group.id] : undefined;
