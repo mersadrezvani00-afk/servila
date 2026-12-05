@@ -12,7 +12,7 @@ import {
 } from "@/lib/payments/provider-registry";
 import { PaymentProviderError } from "@/lib/payments/provider";
 import { prisma } from "@/lib/prisma";
-import { requireAdminCrossTenantAccess } from "@/lib/tenant";
+import { hasRecentAdminVerification, requireAdminCrossTenantAccess } from "@/lib/tenant";
 
 const requestSchema = z.object({
   restaurantId: z.string().cuid().optional(),
@@ -30,6 +30,9 @@ async function handlePost(request: Request) {
         { success: false, message: "دسترسی غیرمجاز است." },
         { status: 401 },
       );
+    }
+    if (!await hasRecentAdminVerification(session.user)) {
+      return NextResponse.json({ success: false, message: "برای تست درگاه، هویت ادمین را با Passkey دوباره تأیید کنید." }, { status: 403 });
     }
     const payload: unknown = await request.json().catch(() => ({}));
     const parsed = requestSchema.safeParse(payload);

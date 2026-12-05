@@ -92,10 +92,9 @@ export default async function PaymentResultPage({
               ? "وجه دریافت شد و نیازمند پیگیری است"
               : succeeded
               ? "پرداخت با موفقیت انجام شد"
-              : pending
-                ? "پرداخت در انتظار بررسی است"
                 : orderReceived ? "این سفارش قبلاً پرداخت شده است"
                 : expiredCheckout ? "مهلت پرداخت سفارش پایان یافت"
+                : pending ? "پرداخت در انتظار بررسی است"
                 : payment.status === "CANCELED" ? "پرداخت لغو شد" : "پرداخت تأیید نشد"}
           </CardTitle>
           <p className="mt-2 text-sm leading-6 text-muted-foreground">
@@ -105,6 +104,7 @@ export default async function PaymentResultPage({
               ? payment.subscriptionId
                 ? "اشتراک رستوران فعال شد."
                 : "پرداخت سفارش ثبت و تأیید شد."
+              : expiredCheckout ? "مهلت پرداخت سفارش به پایان رسیده است. نتیجهٔ بانکی قابل بررسی است."
               : pending
                 ? "نتیجه پرداخت هنوز از زرین‌پال دریافت نشده است. چند لحظه بعد دوباره بررسی کنید."
                 : orderReceived ? "وضعیت سفارش را از پیگیری سفارش ببینید."

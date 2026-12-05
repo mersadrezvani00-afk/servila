@@ -2,14 +2,17 @@
 import { z } from "zod";
 import { hash } from "bcryptjs";
 import { prisma } from "@/lib/prisma";
-import { requireRestaurantOwner, requireAdminCrossTenantAccess } from "@/lib/tenant";
+import { requireRestaurantOwner, requireAdminCrossTenantAccess, requireRecentAdminVerification } from "@/lib/tenant";
 import { assertRestaurantPlanFeature } from "@/lib/plan-features";
-import { STAFF_PERMISSIONS, staffPermissionSchema } from "@/lib/staff-permission-options";
+import { STAFF_PERMISSIONS, staffPermissions, staffPermissionSchema, type StaffPermission } from "@/lib/staff-permission-options";
 import { AppError } from "@/lib/errors";
 import type { ActionResult } from "@/lib/action-result";
 export async function saveStaffAccess(form: FormData): Promise<ActionResult> {
   const slug = z.string().min(1).max(80).parse(form.get("restaurantSlug")), access = await requireRestaurantOwner(slug);
-  if (access.isSuperAdmin) await requireAdminCrossTenantAccess("Manage restaurant staff permissions", access.restaurant.id);
+  if (access.isSuperAdmin) {
+    await requireRecentAdminVerification(`/dashboard/${access.restaurant.slug}/staff`);
+    await requireAdminCrossTenantAccess("Manage restaurant staff permissions", access.restaurant.id);
+  }
   try {
     await assertRestaurantPlanFeature(prisma, access.restaurant.id, "staff");
     const membershipId = z.string().cuid().or(z.literal("")).parse(form.get("membershipId") ?? "");
@@ -20,7 +23,7 @@ export async function saveStaffAccess(form: FormData): Promise<ActionResult> {
       await tx.$queryRaw`SELECT id FROM "Restaurant" WHERE id=${access.restaurant.id} FOR UPDATE`;
       await assertRestaurantPlanFeature(tx, access.restaurant.id, "staff");
       const isActive = form.get("isActive") === "on";
-      const membership = membershipId ? await tx.restaurantUser.findFirst({ where: { id: membershipId, restaurantId: access.restaurant.id }, select: { id: true, role: true, userId: true, updatedAt: true, isActive: true } }) : null;
+      const membership = membershipId ? await tx.restaurantUser.findFirst({ where: { id: membershipId, restaurantId: access.restaurant.id }, select: { id: true, role: true, userId: true, updatedAt: true, isActive: true, permissions: true } }) : null;
       if (membershipId && (!membership || membership.role === "RESTAURANT_OWNER" || membership.userId === access.user.id || membership.updatedAt.toISOString() !== String(form.get("version")))) throw new Error("INVALID_MEMBER");
       const plan = await tx.subscription.findFirst({ where: { restaurantId: access.restaurant.id, status: { in: ["ACTIVE", "TRIALING", "PAST_DUE"] } }, orderBy: { createdAt: "desc" }, select: { plan: { select: { maxStaffUsers: true } } } });
       const limit = plan?.plan.maxStaffUsers;
@@ -33,6 +36,11 @@ export async function saveStaffAccess(form: FormData): Promise<ActionResult> {
       } else if (membership) {
         const changed = await tx.restaurantUser.updateMany({ where: { restaurantId: access.restaurant.id, id: membership.id, updatedAt: membership.updatedAt }, data: { permissions: rights, isActive } });
         if (changed.count !== 1) throw new Error("STALE_MEMBER");
+        const previous = staffPermissions(membership.role, membership.permissions);
+        const next = staffPermissions(membership.role, rights);
+        if (membership.isActive !== isActive || (Object.keys(next) as StaffPermission[]).some((key) => next[key] !== previous[key])) {
+          await tx.user.update({ where: { id: membership.userId }, data: { sessionVersion: { increment: 1 } } });
+        }
       }
       if (!targetId) throw new Error("INVALID_MEMBER");
       await tx.auditLog.create({ data: { restaurantId: access.restaurant.id, actorUserId: access.user.id, action: newUser ? "staff.created" : "staff.permissions_updated", entityType: "RestaurantUser", entityId: targetId, metadata: { permissions: rights, isActive } } });

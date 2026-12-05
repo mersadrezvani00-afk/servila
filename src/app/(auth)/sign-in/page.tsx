@@ -4,7 +4,7 @@ import { auth } from "@/auth";
 import { AuthForm } from "@/components/auth/auth-form";
 import { getUserLandingPath } from "@/lib/auth-routing";
 
-export default async function SignInPage() {
+export default async function SignInPage({ searchParams }: { searchParams: Promise<{ signup?: string }> }) {
   const session = await auth();
   if (session?.user?.id && session.user.isActive !== false) {
     redirect(await getUserLandingPath(session.user.id, session.user.role));
@@ -21,6 +21,7 @@ export default async function SignInPage() {
           با حساب خود وارد شوید؛ محیط متناسب با دسترسی شما باز می‌شود.
         </p>
       </div>
+      {(await searchParams).signup === "verified" ? <p className="mb-4 text-sm text-muted-foreground" role="status">ایمیل تأیید شد. اکنون وارد حساب رستوران شوید.</p> : null}
       <AuthForm mode="sign-in" />
     </section>
   );

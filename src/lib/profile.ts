@@ -8,7 +8,7 @@ export type ProfileActionState = {
 export const changePasswordSchema = z
   .object({
     currentPassword: z.string().min(1),
-    newPassword: z.string().min(8).max(72),
+    newPassword: z.string().min(8).refine((value) => new TextEncoder().encode(value).length <= 72),
     confirmPassword: z.string().min(1),
   })
   .superRefine((value, context) => {

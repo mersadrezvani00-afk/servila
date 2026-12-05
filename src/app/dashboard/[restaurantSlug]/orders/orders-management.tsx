@@ -21,7 +21,7 @@ import { BulkPrintOrdersButton, PrintOrderButton } from "./print-order-button";
 import { formatTakeawayWindow } from "@/lib/takeaway-options";
 
 type OrdersManagementProps = {
-  permissions?: { cancelOrders: boolean; exports: boolean; payments?: boolean };
+  permissions?: { cancelOrders: boolean; exports: boolean; payments?: boolean; exportCustomerContact?: boolean };
   restaurant: DashboardOrderRestaurant & {
     tables: Array<{ id: string; name: string; code: string }>;
   };
@@ -64,6 +64,8 @@ export function OrdersManagement({ restaurant, orders, pagination, filters, perm
     if (value) exportSearchParams.set(key, value);
   });
   const exportHref = `/api/dashboard/${restaurant.slug}/exports/orders${exportSearchParams.toString() ? `?${exportSearchParams.toString()}` : ""}`;
+  const contactExportParams = new URLSearchParams(exportSearchParams);
+  contactExportParams.set("contact", "1");
 
   function toggleOrderSelection(orderId: string) {
     setSelectedOrderIds((current) => {
@@ -110,7 +112,12 @@ export function OrdersManagement({ restaurant, orders, pagination, filters, perm
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
-          <ExportCsvButton href={exportHref} label={`دانلود CSV (${formatLocalizedNumber(pagination.totalOrders, { locale: restaurant.locale })} سفارش)`} />
+          {permissions?.exports !== false ? (
+            <ExportCsvButton href={exportHref} label={`دانلود CSV (${formatLocalizedNumber(pagination.totalOrders, { locale: restaurant.locale })} سفارش)`} />
+          ) : null}
+          {permissions?.exports && permissions.exportCustomerContact ? (
+            <ExportCsvButton href={`/api/dashboard/${restaurant.slug}/exports/orders?${contactExportParams}`} label="دانلود CSV با اطلاعات تماس" />
+          ) : null}
           <Button asChild variant="outline">
             <Link href={`/kitchen/${restaurant.slug}`}>نمای آشپزخانه</Link>
           </Button>

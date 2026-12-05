@@ -8,7 +8,7 @@ import { createPosOrder } from "@/lib/restaurant-pos-actions";
 import { updateOrderStatus } from "@/lib/restaurant-order-actions";
 import { collectPosBill, withPosCollectionTransaction } from "@/lib/pos-bills";
 import { modifierCartSchema, MAX_ITEM_PRICE, readModifierGroups, validateModifierPrices } from "@/lib/menu-modifiers";
-import { staffPermissionSchema } from "@/lib/staff-permission-options";
+import { staffPermissionSchema, staffPermissions, type StaffPermission } from "@/lib/staff-permission-options";
 import { waiterPermissions } from "@/lib/waiter-permissions";
 import { assertStaffPermission } from "@/lib/staff-permissions";
 import { assertRestaurantPlanFeature } from "@/lib/plan-features";
@@ -163,11 +163,16 @@ export async function saveAppStaff(identity: StaffIdentity, id: string | null, i
       await tx.auditLog.create({ data: { restaurantId: identity.access.restaurant.id, actorUserId: identity.access.user.id, action: "staff.created", entityType: "User", entityId: user.id, metadata: { source: "companion" } } });
     } else {
       const edit = data as { isActive: boolean; permissions: z.infer<typeof staffPermissionSchema>; version: string };
-      const member = await tx.restaurantUser.findFirst({ where: { id: id!, restaurantId: identity.access.restaurant.id }, select: { role: true, isActive: true } });
+      const member = await tx.restaurantUser.findFirst({ where: { id: id!, restaurantId: identity.access.restaurant.id }, select: { role: true, isActive: true, userId: true, permissions: true } });
       if (!member || member.role === "RESTAURANT_OWNER") throw new StaffApiError(403, "حساب مالک از این بخش قابل تغییر نیست.");
       if (!member.isActive && edit.isActive && limit != null && count >= limit) throw new StaffApiError(409, "سقف کارکنان پلن تکمیل شده است.");
       const changed = await tx.restaurantUser.updateMany({ where: { id: id!, restaurantId: identity.access.restaurant.id, updatedAt: new Date(edit.version) }, data: { isActive: edit.isActive, permissions: edit.permissions } });
       if (!changed.count) throw new StaffApiError(409, "حساب هم‌زمان تغییر کرده است؛ فهرست را تازه کنید.");
+      const previous = staffPermissions(member.role, member.permissions);
+      const next = staffPermissions(member.role, edit.permissions);
+      if (member.isActive !== edit.isActive || (Object.keys(next) as StaffPermission[]).some((key) => next[key] !== previous[key])) {
+        await tx.user.update({ where: { id: member.userId }, data: { sessionVersion: { increment: 1 } } });
+      }
       await tx.auditLog.create({ data: { restaurantId: identity.access.restaurant.id, actorUserId: identity.access.user.id, action: "staff.permissions_updated", entityType: "RestaurantUser", entityId: id!, metadata: { source: "companion", isActive: edit.isActive } } });
     }
   }, { isolationLevel: "Serializable", timeout: 15_000 });

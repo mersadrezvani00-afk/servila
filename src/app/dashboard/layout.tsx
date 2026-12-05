@@ -8,7 +8,7 @@ import { requireUser } from "@/lib/tenant";
 
 export default async function DashboardLayout({ children }: { children: React.ReactNode }) {
   const user = await requireUser();
-  const workspace = user.role === "SUPER_ADMIN" ? await getAdminRestaurantWorkspace(user.id) : null;
+  const workspace = user.role === "SUPER_ADMIN" ? await getAdminRestaurantWorkspace(user.id, user.adminSessionId, user.sessionVersion) : null;
   const assignments = user.role === "SUPER_ADMIN" ? [] : await prisma.restaurantUser.findMany({
     where: { userId: user.id, isActive: true, restaurant: { status: "ACTIVE" } },
     orderBy: { createdAt: "asc" },

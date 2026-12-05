@@ -19,7 +19,7 @@ test("Online order holds, verified admission, expiration and cashier follow-up",
   Object.assign(process.env, env);
 
   const originalFetch = globalThis.fetch;
-  const attempts = new Map<string, { amount: number; paid: boolean; verifyCount: number; reference: number }>();
+  const attempts = new Map<string, { amount: number; paid: boolean; verifyCount: number; reference: number; callbackUrl: string }>();
   globalThis.fetch = async (input, init) => {
     const url = new URL(String(input));
     assert.equal(url.origin, "https://sandbox.zarinpal.com");
@@ -27,7 +27,7 @@ test("Online order holds, verified admission, expiration and cashier follow-up",
     assert.equal(body.merchant_id, env.ZARINPAL_MERCHANT_ID);
     if (url.pathname.endsWith("/request.json")) {
       const authority = `fixture-authority-${attempts.size + 1}`;
-      attempts.set(authority, { amount: body.amount, paid: false, verifyCount: 0, reference: 10000 + attempts.size });
+      attempts.set(authority, { amount: body.amount, paid: false, verifyCount: 0, reference: 10000 + attempts.size, callbackUrl: body.callback_url });
       return Response.json({ data: { code: 100, authority } });
     }
     assert.ok(url.pathname.endsWith("/verify.json"));
@@ -78,8 +78,8 @@ test("Online order holds, verified admission, expiration and cashier follow-up",
     const customerToken = randomBytes(32).toString("hex");
     await prisma.customerSession.create({ data: { restaurantId, customerId: customer.id, tokenHash: customerAuth.tokenDigest(customerToken), expiresAt: new Date(Date.now() + 3600_000) } });
     const customerCookie = `${customerAuth.customerCookieName(restaurantId)}=${customerToken}`;
-    const ownerJwt = await jwt.encode({ secret, salt: "authjs.session-token", token: { id: owner.id } });
-    const ownerCookie = `authjs.session-token=${ownerJwt}`;
+    const ownerJwt = await jwt.encode({ secret, salt: "mizino.session-token", token: { id: owner.id, role: "USER" } });
+    const ownerCookie = `mizino.session-token=${ownerJwt}`;
     const { accessToken } = tokens.issueStaffToken(owner.id, restaurantId, owner.passwordHash!);
     const events: { type: string; entityId: string }[] = [];
     unsubscribe = await realtime.subscribeToRestaurantEvents(restaurantId, event => events.push(event));
@@ -112,7 +112,12 @@ test("Online order holds, verified admission, expiration and cashier follow-up",
     const expire = () => recovery.expireStalePayments({ restaurantId });
     const approve = (authority: string) => { attempts.get(authority)!.paid = true; };
     const verify = (authority: string) => request("/api/payments/webhook", () => payments.verifyAndFinalizePayment(authority));
-    const bankReturn = (authority: string) => request(`/api/payments/webhook?Authority=${authority}&Status=OK`, req => webhook.GET(req, undefined));
+    const bankReturn = (authority: string) => {
+      const callbackUrl = new URL(attempts.get(authority)!.callbackUrl);
+      callbackUrl.searchParams.set("Authority", authority);
+      callbackUrl.searchParams.set("Status", "OK");
+      return request(callbackUrl.pathname + callbackUrl.search, req => webhook.GET(req, undefined));
+    };
     const board = () => request(`/kitchen/${restaurant.slug}`, () => orderData.getKitchenOrders(restaurant.slug), { headers: { cookie: ownerCookie } });
     const companion = async (status: "all" | "active") => {
       const response = await app.handleStaffApi(new Request(`${env.AUTH_URL}/api/staff-app/v1/orders?status=${status}`, { headers: { Authorization: `Bearer ${accessToken}` } }), ["orders"]);
@@ -234,7 +239,7 @@ test("Online order holds, verified admission, expiration and cashier follow-up",
       const { item } = await stockItem("duplicate");
       const created = await checkout(item.id);
       const old = await start(created.orderId);
-      await payments.cancelPaymentByAuthority(old.authority);
+      await prisma.payment.update({ where: { id: old.paymentId }, data: { status: "CANCELED" } });
       const next = await start(created.orderId);
       approve(old.authority);
       approve(next.authority);

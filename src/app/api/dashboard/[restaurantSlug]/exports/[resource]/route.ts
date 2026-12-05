@@ -4,7 +4,7 @@ import { OrderStatus, Prisma } from "@prisma/client";
 import { AppError, attachErrorResponseSource, withApiErrorHandling } from "@/lib/errors";
 import { assertRestaurantPlanFeature, type PlanFeature } from "@/lib/plan-features";
 import { prisma } from "@/lib/prisma";
-import { assertStaffPermission, requireStaffFeatureAccess } from "@/lib/staff-permissions";
+import { assertStaffPermission, getStaffPermissionState, requireStaffFeatureAccess } from "@/lib/staff-permissions";
 import { requireKitchenAccess } from "@/lib/tenant";
 import { restaurantDateRange } from "@/lib/restaurant-dates";
 import { lateOrderWhere } from "@/lib/restaurant-followup";
@@ -248,16 +248,16 @@ function buildOrderWhere(restaurantId: string, timeZone: string, request: Reques
   } satisfies Prisma.OrderWhereInput;
 }
 
-function orderExportSelect(restaurantId: string) {
+function orderExportSelect(restaurantId: string, includeContact: boolean) {
   return {
     id: true,
     orderNumber: true,
     status: true,
-    customerName: true,
-    customerPhone: true,
+    customerName: includeContact,
+    customerPhone: includeContact,
     fulfillmentType: true,
-    deliveryAddress: true,
-    note: true,
+    deliveryAddress: includeContact,
+    note: includeContact,
     subtotalInCents: true,
     taxInCents: true,
     serviceInCents: true,
@@ -278,16 +278,16 @@ function orderExportSelect(restaurantId: string) {
   } satisfies Prisma.OrderSelect;
 }
 
-const orderExportColumns = [
+function orderExportColumns(includeContact: boolean) {
+  return [
   "id",
   "orderNumber",
   "status",
   "tableName",
   "tableCode",
-  "customerName",
-  "customerPhone",
+  ...(includeContact ? ["customerName", "customerPhone"] : []),
   "fulfillmentType",
-  "deliveryAddress",
+  ...(includeContact ? ["deliveryAddress"] : []),
   "itemsCount",
   "itemsSummary",
   "paymentStatus",
@@ -297,7 +297,7 @@ const orderExportColumns = [
   "serviceInCents",
   "totalInCents",
   "currency",
-  "note",
+  ...(includeContact ? ["note"] : []),
   "createdAt",
   "updatedAt",
   "receivedInCents",
@@ -306,9 +306,10 @@ const orderExportColumns = [
   "remainingInCents",
   "currencyNeedsReview",
   "receiptTotalsByCurrency",
-];
+  ];
+}
 
-function orderCsvRow(order: Prisma.OrderGetPayload<{ select: ReturnType<typeof orderExportSelect> }>) {
+function orderCsvRow(order: Prisma.OrderGetPayload<{ select: ReturnType<typeof orderExportSelect> }>, includeContact: boolean) {
   const receipt = summarizeOrderReceipt(order);
   const invoiceTotals = receipt.totals.find(total => total.currency === receipt.currency);
   const providers = [...new Set(receipt.lines.map(({ payment }) => payment.provider))];
@@ -319,10 +320,9 @@ function orderCsvRow(order: Prisma.OrderGetPayload<{ select: ReturnType<typeof o
     order.status,
     order.table?.name,
     order.table?.code,
-    order.customerName,
-    order.customerPhone,
+    ...(includeContact ? [order.customerName, order.customerPhone] : []),
     order.fulfillmentType,
-    order.deliveryAddress,
+    ...(includeContact ? [order.deliveryAddress] : []),
     order.items.length,
     itemsSummary,
     receipt.status,
@@ -332,7 +332,7 @@ function orderCsvRow(order: Prisma.OrderGetPayload<{ select: ReturnType<typeof o
     order.serviceInCents,
     order.totalInCents,
     order.currency ?? "UNKNOWN",
-    order.note,
+    ...(includeContact ? [order.note] : []),
     order.createdAt,
     order.updatedAt,
     invoiceTotals?.received,
@@ -344,12 +344,12 @@ function orderCsvRow(order: Prisma.OrderGetPayload<{ select: ReturnType<typeof o
   ]);
 }
 
-async function exportOrders(restaurant: { id: string; slug: string }, request: Request) {
+async function exportOrders(restaurant: { id: string; slug: string }, request: Request, includeContact: boolean) {
   const { timezone } = await prisma.restaurant.findUniqueOrThrow({ where: { id: restaurant.id }, select: { timezone: true } });
   const direction = new URL(request.url).searchParams.get("late") === "1" ? "asc" : "desc";
   const advance = direction === "asc" ? "gt" : "lt";
   const where = buildOrderWhere(restaurant.id, timezone, request);
-  const select = orderExportSelect(restaurant.id);
+  const select = orderExportSelect(restaurant.id, includeContact);
   const { readable, writable } = new TransformStream<Uint8Array>();
   const writer = writable.getWriter();
   const reader = readable.getReader();
@@ -393,7 +393,7 @@ async function exportOrders(restaurant: { id: string; slug: string }, request: R
     request.signal.throwIfAborted();
     const count = await tx.order.count({ where });
     publishCount(count);
-    await writer.write(encoder.encode(`\uFEFF${csvRow(orderExportColumns)}`));
+    await writer.write(encoder.encode(`\uFEFF${csvRow(orderExportColumns(includeContact))}`));
     let cursor: { createdAt: Date; id: string } | undefined;
     let remaining = count;
     while (remaining > 0) {
@@ -413,7 +413,7 @@ async function exportOrders(restaurant: { id: string; slug: string }, request: R
       if (!lastOrder) throw new Error("Order CSV snapshot ended before its row count.");
       cursor = { createdAt: lastOrder.createdAt, id: lastOrder.id };
       remaining -= orders.length;
-      await writer.write(encoder.encode(`\r\n${orders.map(orderCsvRow).join("\r\n")}`));
+      await writer.write(encoder.encode(`\r\n${orders.map((order) => orderCsvRow(order, includeContact)).join("\r\n")}`));
     }
   }, { isolationLevel: "RepeatableRead", timeout: ORDER_EXPORT_TIMEOUT_MS });
 
@@ -439,10 +439,24 @@ async function handleGet(request: Request, { params }: RouteParams) {
 
   try {
     const access = await getAccessForExport(restaurantSlug, rawResource);
+    if (rawResource === "orders") {
+      const includeContact = new URL(request.url).searchParams.get("contact") === "1";
+      const rights = await getStaffPermissionState(access);
+      if (!rights.exports || (includeContact && !rights.exportCustomerContact)) {
+        throw new AppError({ code: "SYS_403", module: "system", status: 403, severity: "LOW", retryable: false, message: "مجوز دریافت این خروجی را ندارید." });
+      }
+      await assertRestaurantPlanFeature(prisma, access.restaurant.id, "orders");
+      if (includeContact) {
+        await prisma.auditLog.create({ data: {
+          actorUserId: access.user.id, restaurantId: access.restaurant.id, action: "order.customer_contact_exported",
+          entityType: "Restaurant", entityId: access.restaurant.id,
+        } });
+      }
+      return await exportOrders(access.restaurant, request, includeContact);
+    }
+
     await assertStaffPermission(access, "exports");
     await assertRestaurantPlanFeature(prisma, access.restaurant.id, planFeatureForResource(rawResource));
-
-    if (rawResource === "orders") return await exportOrders(access.restaurant, request);
 
     const csv = rawResource === "menu"
       ? await exportMenu(access.restaurant.id)

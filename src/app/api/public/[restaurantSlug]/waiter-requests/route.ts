@@ -40,7 +40,7 @@ async function handlePost(request: Request, { params }: RouteParams) {
 
   const ip = clientIpFromHeaders(request.headers);
   const [networkLimit, sessionLimit] = await Promise.all([
-    checkRateLimit({
+    ip === "unknown" ? { allowed: true, retryAfterSeconds: 0 } : checkRateLimit({
       identifier: `${ip}:${restaurantSlug}`,
       limit: 20,
       scope: "waiter-network",

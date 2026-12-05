@@ -5,6 +5,7 @@ import test from "node:test";
 import type { WorkStore } from "next/dist/server/app-render/work-async-storage.external";
 import * as React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
+import { AppRouterContext } from "next/dist/shared/lib/app-router-context.shared-runtime";
 import { prisma } from "./prisma";
 
 test("Signed payment result returns to the original table and retries the same reserved order", { skip: process.env.OPERATIONS_DB_TESTS !== "1" }, async t => {
@@ -22,7 +23,7 @@ test("Signed payment result returns to the original table and retries the same r
   const originalReact = runtime.React, originalFetch = globalThis.fetch;
   runtime.React = React; // The isolated tsx runner compiles the project's preserved JSX using the classic pragma.
 
-  const bank = new Map<string, { amount: number; orderId: string; verified: boolean; reference: number }>();
+  const bank = new Map<string, { amount: number; orderId: string; verified: boolean; reference: number; callbackUrl: string }>();
   globalThis.fetch = async (input, init) => {
     const url = new URL(String(input));
     assert.equal(url.origin, "https://sandbox.zarinpal.com");
@@ -31,7 +32,7 @@ test("Signed payment result returns to the original table and retries the same r
     if (url.pathname.endsWith("/request.json")) {
       const authority = `fixture-return-authority-${bank.size + 1}`;
       assert.equal(new URL(body.callback_url).pathname, "/api/payments/webhook");
-      bank.set(authority, { amount: body.amount, orderId: body.metadata.order_id, verified: false, reference: 400_001 + bank.size });
+      bank.set(authority, { amount: body.amount, orderId: body.metadata.order_id, verified: false, reference: 400_001 + bank.size, callbackUrl: body.callback_url });
       return Response.json({ data: { code: 100, authority } });
     }
     assert.match(url.pathname, /\/verify\.json$/);
@@ -80,8 +81,8 @@ test("Signed payment result returns to the original table and retries the same r
     const owner = await prisma.user.create({ data: { email: `${marker}@example.invalid`, passwordHash: "fixture-hash" } });
     ownerId = owner.id;
     await prisma.restaurantUser.create({ data: { restaurantId, userId: owner.id, role: "RESTAURANT_OWNER" } });
-    const token = await jwt.encode({ secret, salt: "authjs.session-token", token: { id: owner.id } });
-    const cookie = `authjs.session-token=${token}`;
+    const token = await jwt.encode({ secret, salt: "mizino.session-token", token: { id: owner.id, role: "USER" } });
+    const cookie = `mizino.session-token=${token}`;
     const category = await prisma.category.create({ data: { restaurantId, name: "Fixture dishes", slug: "dishes" } });
     const makeTable = (code: string, tenantId = restaurantId) => prisma.table.create({ data: { restaurantId: tenantId, name: `Fixture table ${code}`, code } });
     const seven = await makeTable("T07"), nine = await makeTable("T09"), outside = await makeTable("OTHER", foreignRestaurant.id);
@@ -119,7 +120,10 @@ test("Signed payment result returns to the original table and retries the same r
     const beginFor = (orderId: string, tableSessionId?: string) => payments.startOrderPayment({ orderId, restaurantSlug: slug, tableSessionId });
     const retryInput = (paymentId: string) => ({ paymentId, accessToken: payments.paymentResultAccessToken(paymentId) });
     async function callback(authority: string, status: "OK" | "NOK") {
-      const response = await request(`/api/payments/webhook?Authority=${authority}&Status=${status}&table=${nine.publicToken}&amount=1&returnTo=https%3A%2F%2Ffixture.invalid`, req => callbackRoute.GET(req, undefined));
+      const callbackUrl = new URL(bank.get(authority)!.callbackUrl);
+      callbackUrl.searchParams.set("Authority", authority);
+      callbackUrl.searchParams.set("Status", status);
+      const response = await request(callbackUrl.href, req => callbackRoute.GET(req, undefined));
       assert.equal(response.status, 307);
       const result = new URL(response.headers.get("location")!);
       assert.equal(result.origin, origin);
@@ -131,19 +135,27 @@ test("Signed payment result returns to the original table and retries the same r
     const quantity = async (id: string) => (await prisma.inventoryResource.findUniqueOrThrow({ where: { id } })).quantityMilli;
     async function resultHtml(url: URL) {
       const view = await request(url.href, () => resultPage.default({ searchParams: Promise.resolve(Object.fromEntries(url.searchParams)) }));
-      return renderToStaticMarkup(React.createElement(ToastProvider, null, view));
+      const noop = () => {};
+      const router = { back: noop, forward: noop, refresh: noop, push: noop, replace: noop, prefetch: noop };
+      return renderToStaticMarkup(React.createElement(AppRouterContext.Provider, { value: router }, React.createElement(ToastProvider, null, view)));
     }
 
-    await t.test("cancellation, two retries and successful return preserve the original table, amount, reservation and order", async () => {
+    await t.test("an interrupted return and retry preserve the original table, payment, amount and reservation", async () => {
       const { current, ingredient } = await order("table-retry");
       assert.equal(current.tableSessionId, session);
       assert.equal(await quantity(ingredient.id), 0);
       assert.equal((await begin({ orderId: current.id, restaurantSlug: slug, tableSessionId: anotherSession })).status, 403);
       const first = await beginFor(current.id, session);
       assert.equal(bank.get(first.authority)!.amount, 1_650_000);
+      const unsigned = new URL("/api/payments/webhook", origin);
+      unsigned.searchParams.set("Authority", first.authority);
+      unsigned.searchParams.set("Status", "OK");
+      const response = await request(unsigned.href, req => callbackRoute.GET(req, undefined));
+      assert.equal(response.headers.get("location"), null);
+      assert.equal((await paymentRow(first.paymentId)).status, "PENDING");
       const canceled = await callback(first.authority, "NOK");
       assert.equal(canceled.searchParams.get("paymentId"), first.paymentId);
-      assert.equal((await paymentRow(first.paymentId)).status, "CANCELED");
+      assert.equal((await paymentRow(first.paymentId)).status, "PENDING");
       const result = await resultHtml(canceled);
       assert.ok(result.includes(`href="${tableHref}"`));
       assert.ok(result.includes(`/m/${slug}/orders/${current.id}?token=`));
@@ -165,7 +177,7 @@ test("Signed payment result returns to the original table and retries the same r
       assert.equal(ready.status, 200);
       const { data: { paymentUrl } } = await ready.json();
       for (const response of retries.filter(response => response.ok)) assert.equal((await response.json()).data.paymentUrl, paymentUrl);
-      assert.equal(bank.size, starting + 1);
+      assert.equal(bank.size, starting);
       const secondAuthority = new URL(paymentUrl).pathname.split("/").at(-1)!;
       const second = bank.get(secondAuthority)!;
       assert.equal(second.amount, 1_650_000);
@@ -175,7 +187,7 @@ test("Signed payment result returns to the original table and retries the same r
       assert.equal(await quantity(ingredient.id), 0);
       second.verified = true;
       const paid = await callback(secondAuthority, "OK");
-      assert.notEqual(paid.searchParams.get("paymentId"), first.paymentId);
+      assert.equal(paid.searchParams.get("paymentId"), first.paymentId);
       const paidHtml = await resultHtml(paid);
       assert.match(paidHtml, /پرداخت با موفقیت انجام شد/);
       assert.ok(paidHtml.includes(`href="${tableHref}"`));
@@ -186,11 +198,13 @@ test("Signed payment result returns to the original table and retries the same r
       assert.equal(await prisma.payment.count({ where: { orderId: current.id, status: "SUCCEEDED" } }), 1);
     });
 
-    await t.test("a rejected bank verification cannot retry after a receipt amount or table association changes", async () => {
+    await t.test("an unconfirmed payment stays pending and cannot resume after its amount or table association changes", async () => {
       const { current } = await order("failure-retry");
       const first = await beginFor(current.id, session);
       const failed = await callback(first.authority, "OK");
-      assert.equal((await paymentRow(first.paymentId)).status, "FAILED");
+      assert.equal((await paymentRow(first.paymentId)).status, "PENDING");
+      const publicCheck = await request("/api/payments/reconcile", () => payments.reconcilePaymentById(first.paymentId, failed.searchParams.get("access")!));
+      assert.equal(publicCheck.status, "PENDING");
       assert.match(await resultHtml(failed), /پرداخت دوبارهٔ همین سفارش/);
       const inputs = retryInput(first.paymentId), starting = bank.size;
       await prisma.payment.update({ where: { id: first.paymentId }, data: { amountInCents: 1 } });
@@ -208,7 +222,7 @@ test("Signed payment result returns to the original table and retries the same r
       await prisma.order.update({ where: { id: current.id }, data: { tableId: seven.id, tableSessionId: session } });
       assert.equal(bank.size, starting);
       assert.equal((await begin(inputs)).status, 200);
-      assert.equal(bank.size, starting + 1);
+      assert.equal(bank.size, starting);
     });
 
     await t.test("the original deadline controls retry before the expiry worker releases the stock", async () => {
@@ -350,8 +364,10 @@ test("Signed payment result returns to the original table and retries the same r
       const denied = await begin({ orderId: legacy.id, restaurantSlug: slug });
       assert.equal(denied.status, 409);
       assert.equal((await denied.json()).errorCode, "ORDER_PAYMENT_CURRENCY_UNVERIFIED");
-      bank.set(authority, { amount: 350_000, orderId: legacy.id, verified: true, reference: 499_999 });
-      const result = await callback(authority, "OK");
+      bank.set(authority, { amount: 350_000, orderId: legacy.id, verified: true, reference: 499_999, callbackUrl: `${origin}/api/payments/webhook` });
+      const legacyCallback = await request(`/api/payments/webhook?${new URLSearchParams({ Authority: authority, Status: "OK" })}`, req => callbackRoute.GET(req, undefined));
+      assert.equal(legacyCallback.headers.get("location"), null);
+      const result = new URL(`/payments/result?${new URLSearchParams({ paymentId: pending.id, access: payments.paymentResultAccessToken(pending.id) })}`, origin);
       assert.match(await resultHtml(result), /وجه دریافت شد و نیازمند پیگیری است/);
       assert.match(await resultHtml(result), /تومان/);
       const receipt = await paymentRow(pending.id);
@@ -389,8 +405,13 @@ test("Signed payment result returns to the original table and retries the same r
       } finally {
         globalThis.fetch = bankFetch;
       }
-      const rejected = await reconcile(payments.paymentResultAccessToken(started.paymentId));
-      assert.equal((await rejected.json()).data.status, "FAILED");
+      const waiting = await reconcile(payments.paymentResultAccessToken(started.paymentId));
+      const waitingResult = await waiting.json();
+      assert.equal(waitingResult.data.status, "PENDING");
+      assert.match(waitingResult.message, /بررسی دوباره پرداخت/);
+      bank.get(started.authority)!.verified = true;
+      const confirmed = await reconcile(payments.paymentResultAccessToken(started.paymentId));
+      assert.equal((await confirmed.json()).data.status, "SUCCEEDED");
       const missing = await request("/api/payments/webhook", req => callbackRoute.GET(req, undefined));
       assert.equal(missing.status, 400);
       assert.match((await missing.json()).message, /لینک بازگشت از درگاه/);

@@ -1,5 +1,7 @@
 import { Building2, Mail, ShieldCheck, UserRound } from "lucide-react";
 
+import { signOutEverywhere } from "@/app/profile-actions";
+import { ConfirmSubmitButton } from "@/components/admin/confirm-submit-button";
 import { PasswordChangeForm } from "@/components/profile/password-change-form";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -65,6 +67,16 @@ export function ProfileContent({
         </CardHeader>
         <CardContent>
           <PasswordChangeForm />
+        </CardContent>
+      </Card>
+      <Card>
+        <CardHeader><CardTitle>نشست‌های ورود</CardTitle></CardHeader>
+        <CardContent>
+          <form action={signOutEverywhere}>
+            <ConfirmSubmitButton variant="outline" confirmTitle="خروج از همه دستگاه‌ها" confirmMessage="برای ادامه در هر دستگاه باید دوباره وارد حساب شوید.">
+              خروج از همه دستگاه‌ها
+            </ConfirmSubmitButton>
+          </form>
         </CardContent>
       </Card>
     </div>

@@ -81,12 +81,12 @@ export async function requestCustomerOtp(slug: string, phoneInput: string, ip: s
   const now = new Date();
   // Database limits work across instances, including hosts without Redis.
   await prisma.$transaction(async (tx) => {
-    await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext(${`otp-ip:${ipHash}`}))::text`;
+    if (ip !== "unknown") await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext(${`otp-ip:${ipHash}`}))::text`;
     await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext(${`otp-restaurant:${restaurant.id}`}))::text`;
     await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext(${`otp:${restaurant.id}:${phone}`}))::text`;
     const [recent, networkCount, dailyCount] = await Promise.all([
       tx.customerOtpChallenge.findFirst({ where: { restaurantId: restaurant.id, phone }, orderBy: { createdAt: "desc" }, select: { createdAt: true } }),
-      tx.customerOtpChallenge.count({ where: { ipHash, createdAt: { gte: new Date(now.valueOf() - 600_000) } } }),
+      ip === "unknown" ? 0 : tx.customerOtpChallenge.count({ where: { ipHash, createdAt: { gte: new Date(now.valueOf() - 600_000) } } }),
       tx.customerOtpChallenge.count({ where: { restaurantId: restaurant.id, phone, createdAt: { gte: new Date(now.valueOf() - 86_400_000) } } }),
     ]);
     if ((recent && recent.createdAt > new Date(now.valueOf() - 60_000)) || networkCount >= 10 || dailyCount >= 10) throw customerError("کمی صبر کنید و سپس دوباره کد بگیرید.", 429, "CUS_429");

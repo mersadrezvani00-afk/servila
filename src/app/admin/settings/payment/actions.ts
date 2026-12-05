@@ -15,7 +15,7 @@ import {
   encryptPaymentSetting,
 } from "@/lib/payments/settings-crypto";
 import { resolveZarinpalMode } from "@/lib/payments/provider-registry";
-import { requireSuperAdmin } from "@/lib/tenant";
+import { requireRecentAdminVerification } from "@/lib/tenant";
 
 const platformSettingsSchema = z.object({
   callbackUrl: z
@@ -53,8 +53,8 @@ async function hasPendingPayments(restaurantId?: string) {
 export async function savePlatformPaymentSettings(
   input: z.input<typeof platformSettingsSchema>,
 ): Promise<ActionResult> {
+  const actor = await requireRecentAdminVerification("/admin/settings/payment");
   try {
-    const actor = await requireSuperAdmin();
     const parsed = platformSettingsSchema.safeParse(input);
     if (!parsed.success) {
       return actionError(
@@ -147,8 +147,8 @@ export async function savePlatformPaymentSettings(
 export async function saveRestaurantPaymentSettings(
   input: z.input<typeof restaurantSettingsSchema>,
 ): Promise<ActionResult> {
+  const actor = await requireRecentAdminVerification("/admin/settings/payment");
   try {
-    const actor = await requireSuperAdmin();
     const parsed = restaurantSettingsSchema.safeParse(input);
     if (!parsed.success) {
       return actionError(

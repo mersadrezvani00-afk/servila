@@ -1,10 +1,8 @@
-import { randomUUID } from "node:crypto";
-import { mkdir, writeFile } from "node:fs/promises";
-import path from "node:path";
-
 import { NextResponse } from "next/server";
 
 import { auth } from "@/auth";
+import { claimSecurityAttempt } from "@/lib/auth/security-throttle";
+import { decodeUpload, maxImageBytes, storeUpload } from "@/lib/image-upload";
 import { assertStaffPermission } from "@/lib/staff-permissions";
 import { AppError, attachErrorResponseSource, withApiErrorHandling } from "@/lib/errors";
 import {
@@ -14,14 +12,7 @@ import {
 
 export const runtime = "nodejs";
 
-const maxUploadSizeInBytes = 5 * 1024 * 1024;
-const maxUploadRequestSizeInBytes = maxUploadSizeInBytes + 256 * 1024;
-const allowedMimeTypes: Record<string, string> = {
-  "image/gif": "gif",
-  "image/jpeg": "jpg",
-  "image/png": "png",
-  "image/webp": "webp",
-};
+const maxUploadRequestSizeInBytes = maxImageBytes + 256 * 1024;
 
 async function handlePost(request: Request) {
   try {
@@ -45,14 +36,17 @@ async function handlePost(request: Request) {
       );
     }
 
+    const permitted = await claimSecurityAttempt({ scope: "image-upload-user", identifier: session.user.id, limit: 60, windowMs: 3_600_000 });
+    if (!permitted) return NextResponse.json({ error: "تعداد بارگذاری‌ها زیاد است. کمی بعد دوباره تلاش کنید." }, { status: 429 });
+
     const formData = await request.formData();
     const file = formData.get("file");
     const restaurantSlug = formData.get("restaurantSlug")?.toString().trim();
-    let tenantDirectory = "admin";
+    let restaurantId: string | null = null;
     if (restaurantSlug) {
       const access = await requireRestaurantAccess(restaurantSlug);
       await assertStaffPermission(access, "menu");
-      tenantDirectory = access.restaurant.id;
+      restaurantId = access.restaurant.id;
     } else if (session.user.role === "SUPER_ADMIN") {
       await requireAdminCrossTenantAccess(
         "Upload an image before assigning it to a restaurant",
@@ -68,31 +62,10 @@ async function handlePost(request: Request) {
       return NextResponse.json({ error: "فایل تصویر ارسال نشده است." }, { status: 400 });
     }
 
-    if (!allowedMimeTypes[file.type]) {
-      return NextResponse.json({ error: "فرمت تصویر پشتیبانی نمی‌شود." }, { status: 400 });
-    }
-
-    if (file.size > maxUploadSizeInBytes) {
-      return NextResponse.json({ error: "حجم تصویر نباید بیشتر از ۵ مگابایت باشد." }, { status: 400 });
-    }
-
-    const extension = allowedMimeTypes[file.type];
-    const fileName = `${randomUUID()}.${extension}`;
-    const uploadDirectory = path.join(
-      process.cwd(),
-      "public",
-      "uploads",
-      "images",
-      tenantDirectory,
-    );
-    const uploadPath = path.join(uploadDirectory, fileName);
-
-    await mkdir(uploadDirectory, { recursive: true });
-    await writeFile(uploadPath, Buffer.from(await file.arrayBuffer()));
-
-    return NextResponse.json({
-      url: `/uploads/images/${tenantDirectory}/${fileName}`,
-    });
+    const tenantPermitted = await claimSecurityAttempt({ scope: "image-upload-restaurant", identifier: restaurantId ?? "admin", limit: 120, windowMs: 3_600_000 });
+    if (!tenantPermitted) return NextResponse.json({ error: "تعداد بارگذاری‌ها زیاد است. کمی بعد دوباره تلاش کنید." }, { status: 429 });
+    const image = await decodeUpload(file);
+    return NextResponse.json({ url: await storeUpload(restaurantId, image) });
   } catch (error) {
     if (error instanceof AppError) return attachErrorResponseSource(NextResponse.json({ error: error.message }, { status: error.status }), error);
     console.error("[image-upload]", error);

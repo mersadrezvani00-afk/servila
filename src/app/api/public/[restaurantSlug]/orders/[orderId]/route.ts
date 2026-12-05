@@ -14,7 +14,8 @@ export const GET = withApiErrorHandling<OrderContext>(async (request, context) =
   const { restaurantSlug, orderId } = await context.params; z.string().cuid().parse(orderId);
   const token = new URL(request.url).searchParams.get("token") ?? "";
   if (token.length > 100) throw customerError("سفارش در دسترس نیست.", 404);
-  const rate = await checkRateLimit({ scope: "order-tracking", identifier: `${restaurantSlug}:${clientIpFromHeaders(request.headers)}`, limit: 60, windowMs: 60000 });
+  const ip = clientIpFromHeaders(request.headers);
+  const rate = await checkRateLimit({ scope: "order-tracking", identifier: `${restaurantSlug}:${ip === "unknown" ? `order:${orderId}` : ip}`, limit: 60, windowMs: 60000 });
   if (!rate.allowed) throw customerError("کمی صبر کنید و دوباره تلاش کنید.", 429);
   return NextResponse.json(await readTrackedOrder(restaurantSlug, orderId, token), { headers: privateHeaders });
 }, { module: "order", trackHealth: false });
@@ -22,7 +23,8 @@ export const GET = withApiErrorHandling<OrderContext>(async (request, context) =
 export const POST = withApiErrorHandling<OrderContext>(async (request, context) => {
   const { restaurantSlug, orderId } = await context.params;
   z.string().cuid().parse(orderId);
-  const rate = await checkRateLimit({ scope: "order-feedback", identifier: `${restaurantSlug}:${clientIpFromHeaders(request.headers)}`, limit: 15, windowMs: 60_000 });
+  const ip = clientIpFromHeaders(request.headers);
+  const rate = await checkRateLimit({ scope: "order-feedback", identifier: `${restaurantSlug}:${ip === "unknown" ? `order:${orderId}` : ip}`, limit: 15, windowMs: 60_000 });
   if (!rate.allowed) throw customerError("کمی صبر کنید و دوباره تلاش کنید.", 429);
   if (request.headers.get("content-type")?.split(";")[0]?.trim().toLowerCase() !== "application/json") {
     throw customerError("درخواست بازخورد معتبر نیست.");

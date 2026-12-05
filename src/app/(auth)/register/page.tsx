@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { auth } from "@/auth";
 import { AuthForm } from "@/components/auth/auth-form";
 import { getUserLandingPath } from "@/lib/auth-routing";
+import { hasPendingRegistration } from "../actions";
 
 export default async function RegisterPage() {
   const session = await auth();
@@ -15,16 +16,15 @@ export default async function RegisterPage() {
       <div className="mb-8">
         <div className="mb-5 flex items-center justify-between gap-4">
           <span className="block h-1 w-10 rounded-full bg-primary" />
-          <span className="text-xs text-muted-foreground">مرحله ۱ از ۱</span>
         </div>
         <h1 className="text-2xl font-semibold tracking-tight text-foreground sm:text-3xl">
           ساخت حساب رستوران
         </h1>
         <p className="mt-3 text-sm leading-7 text-muted-foreground">
-          در کمتر از ۲ دقیقه رستوران خود را فعال کنید
+          پس از وارد کردن اطلاعات، ایمیل خود را تأیید کنید.
         </p>
       </div>
-      <AuthForm mode="register" />
+      <AuthForm mode="register" initialVerification={await hasPendingRegistration()} />
     </section>
   );
 }

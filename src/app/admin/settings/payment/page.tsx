@@ -8,7 +8,7 @@ import {
   maskPaymentSetting,
 } from "@/lib/payments/settings-crypto";
 import { resolveZarinpalMode } from "@/lib/payments/provider-registry";
-import { requireAdminCrossTenantAccess } from "@/lib/tenant";
+import { requireAdminCrossTenantAccess, requireRecentAdminVerification } from "@/lib/tenant";
 
 type SearchParams = Promise<{ restaurantId?: string }>;
 
@@ -26,6 +26,7 @@ export default async function AdminPaymentSettingsPage({
   searchParams: SearchParams;
 }) {
   const query = await searchParams;
+  await requireRecentAdminVerification("/admin/settings/payment");
   await requireAdminCrossTenantAccess(
     query.restaurantId
       ? `Manage payment configuration for restaurant ${query.restaurantId}`

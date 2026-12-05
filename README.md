@@ -45,10 +45,22 @@ the authenticated JSON API. Android builds, iOS PWA installation and local testi
 5. On a fresh database, `npm run db:seed` creates the configured admin and an empty demo restaurant. The seed deletes existing restaurants, plans and users.
 6. Run `npm run dev` for the web app and `npm run app:dev` in another terminal for the staff app.
 
-The web app is at `http://127.0.0.1:3101` and the staff app is at `http://127.0.0.1:5174`.
+The web app is at `http://localhost:3101` and the staff app is at `http://127.0.0.1:5174`.
 
 `REDIS_URL` is required for scalable multi-instance realtime delivery. Without it, development uses
 an in-process event bus with no database polling; that fallback only works within one app instance.
+
+## Security settings for deployment
+
+Apply the Prisma migrations and set `AUTH_URL` to the HTTPS origin used by admins. Issue a code for each active platform admin from the trusted server terminal. The admin enters it after their password at sign-in and registers a Passkey with user verification. The code expires after one hour and is single-use.
+
+```sh
+node --import tsx scripts/issue-admin-passkey.ts ADMIN_EMAIL
+```
+
+Pass `--recover` only when intentionally revoking that admin's existing passkeys and sessions before enrollment. Supply codes privately to the corresponding admin. Admin sessions expire after eight hours. A fresh Passkey assertion within five minutes is required to enter a restaurant workspace or make privileged access and gateway changes.
+
+Set the `REGISTRATION_SMTP_*` and `REGISTRATION_EMAIL_FROM` values to enable new public registrations. The email code expires after ten minutes. For IP-based limits, set `TRUSTED_PROXY_SECRET` to a random secret at least 32 characters long. The trusted edge must overwrite `X-Servila-Client-IP` with the verified client IP and `X-Servila-Proxy-Proof` with that secret. Keep both the proof and any payment link credentials out of request logs. Account throttling is stored in PostgreSQL and also applies when a trusted IP is unavailable.
 
 ## Project structure
 

@@ -519,8 +519,9 @@ export async function recoverTableOrder(
   const parsed = checkoutScopeSchema.safeParse(input);
   if (!parsed.success) return invalidOrderInput;
   const { restaurantSlug, idempotencyKey } = parsed.data;
+  const ip = clientIpFromHeaders(await headers());
   const limit = await checkRateLimit({
-    identifier: `${clientIpFromHeaders(await headers())}:${restaurantSlug}`,
+    identifier: `${ip === "unknown" ? idempotencyKey : ip}:${restaurantSlug}`,
     limit: 20,
     scope: "public-order-recovery",
     windowMs: 5 * 60 * 1_000,
@@ -558,7 +559,7 @@ export async function createTableOrder(
   const guestId = z.string().uuid().safeParse(toString(formData.get("guestId")));
   const tableOrder = fulfillmentType === "DINE_IN" && tableCode && tableSessionId;
   const session = tableOrder ? `table:${tableSessionId}`
-    : guestId.success ? `guest:${guestId.data.toLowerCase()}` : `ip:${ip}`;
+    : guestId.success ? `guest:${guestId.data.toLowerCase()}` : ip === "unknown" ? `order:${parsedInput.data.idempotencyKey}` : `ip:${ip}`;
   const sessionLimit = await checkRateLimit({
     identifier: `${restaurantSlug}:${session}`,
     limit: 8,
@@ -569,7 +570,7 @@ export async function createTableOrder(
 
   // Allow many active tables and guests behind one connection. Only requests
   // eligible at the table/guest level count against this shared ceiling.
-  const networkLimit = await checkRateLimit({
+  const networkLimit = ip === "unknown" ? { allowed: true } : await checkRateLimit({
     identifier: `${ip}:${restaurantSlug}`,
     limit: 120,
     scope: "public-order-network",

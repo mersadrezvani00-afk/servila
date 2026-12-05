@@ -4,7 +4,8 @@ import Link from "next/link";
 import { Eye, EyeOff, LoaderCircle, LockKeyhole, Mail, Store, UserRound } from "lucide-react";
 import { useActionState, useEffect, useState, type FormEvent } from "react";
 
-import { authenticate, register, type AuthActionState } from "@/app/(auth)/actions";
+import { authenticate, cancelPendingRegistration, register, verifyRegistration, type AuthActionState } from "@/app/(auth)/actions";
+import { PasskeyPrompt } from "@/components/auth/passkey-prompt";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -36,10 +37,18 @@ function getPasswordStrength(password: string) {
   };
 }
 
-export function AuthForm({ mode }: { mode: "sign-in" | "register" }) {
+export function AuthForm({ mode, initialVerification = false }: { mode: "sign-in" | "register"; initialVerification?: boolean }) {
+  const [attempt, setAttempt] = useState(0);
+  const reset = () => setAttempt((current) => current + 1);
+  if (mode === "register" && initialVerification && attempt === 0) return <EmailVerificationForm reset={reset} />;
+  return <AuthFormSession key={attempt} mode={mode} reset={reset} />;
+}
+
+function AuthFormSession({ mode, reset }: { mode: "sign-in" | "register"; reset: () => void }) {
   const action = mode === "sign-in" ? authenticate : register;
   const [state, formAction, pending] = useActionState(action, initialState);
   const [showPassword, setShowPassword] = useState(false);
+  const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
   const toast = useToast();
@@ -89,6 +98,9 @@ export function AuthForm({ mode }: { mode: "sign-in" | "register" }) {
     }
   }
 
+  if (state.passkey) return <PasskeyPrompt initialOptions={state.passkey} onReset={reset} />;
+  if (state.pendingRegistration) return <EmailVerificationForm reset={reset} />;
+
   return (
     <form action={formAction} className="space-y-4" noValidate onSubmit={handleSubmit}>
       {mode === "register" ? (
@@ -120,7 +132,8 @@ export function AuthForm({ mode }: { mode: "sign-in" | "register" }) {
         id="email"
         label="ایمیل"
         name="email"
-        onChange={() => clearFieldError("email")}
+        onChange={(event) => { setEmail(event.target.value); clearFieldError("email"); }}
+        value={email}
         autoComplete="email"
         type="email"
       />
@@ -185,6 +198,13 @@ export function AuthForm({ mode }: { mode: "sign-in" | "register" }) {
         ) : null}
       </div>
 
+      {state.showEnrollment ? (
+        <div className="space-y-2">
+          <Label htmlFor="enrollment-code">کد یک‌بارمصرف راه‌اندازی Passkey</Label>
+          <Input autoComplete="off" dir="ltr" id="enrollment-code" maxLength={43} name="enrollmentCode" type="password" />
+        </div>
+      ) : null}
+
       {mode === "sign-in" ? (
         <div className="flex items-center justify-between gap-4 py-1 text-xs">
           <label className="flex cursor-pointer items-center gap-2 text-muted-foreground">
@@ -241,6 +261,31 @@ export function AuthForm({ mode }: { mode: "sign-in" | "register" }) {
           {mode === "sign-in" ? "شروع رایگان" : "وارد شوید"}
         </Link>
       </p>
+    </form>
+  );
+}
+
+function EmailVerificationForm({ reset }: { reset: () => void }) {
+  const [state, action, pending] = useActionState(verifyRegistration, initialState);
+  const [resetting, setResetting] = useState(false);
+  async function restart() {
+    setResetting(true);
+    try { await cancelPendingRegistration(); } finally { reset(); }
+  }
+  if (state.success) return (
+    <div className="space-y-3">
+      <p role="status">{state.message}</p>
+      <Button asChild className="min-h-11 w-full"><Link href="/sign-in">ورود به پنل</Link></Button>
+    </div>
+  );
+
+  return (
+    <form action={action} className="space-y-3">
+      <Label htmlFor="email-verification-code">کد ۸ رقمی ایمیل</Label>
+      <Input autoComplete="one-time-code" dir="ltr" id="email-verification-code" inputMode="numeric" maxLength={8} minLength={8} name="code" required />
+      {state.error ? <p className="text-sm text-destructive" role="alert">{state.error}</p> : null}
+      <Button className="min-h-11 w-full" disabled={pending} type="submit">{pending ? "در حال تأیید…" : "تأیید ایمیل و ساخت حساب"}</Button>
+      <Button className="min-h-11 w-full" disabled={pending || resetting} onClick={restart} type="button" variant="ghost">شروع دوبارهٔ ثبت‌نام</Button>
     </form>
   );
 }

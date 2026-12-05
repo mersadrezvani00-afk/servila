@@ -64,7 +64,7 @@ export function MenuPanel({ catalog, session, server, onSuccess }: Common & { ca
   </section>;
 }
 
-const permissionLabels: Record<Permission, string> = { pos: "ثبت سفارش", payments: "دریافت وجه", discounts: "تخفیف مشتری", cancelOrders: "لغو سفارش", editOrders: "اصلاح سفارش و میز", refunds: "برگشت وجه", shifts: "شیفت صندوق", reports: "گزارش‌ها", exports: "خروجی فایل", menu: "مدیریت منو", tables: "مدیریت میزها", delivery: "مدیریت ارسال" };
+const permissionLabels: Record<Permission, string> = { pos: "ثبت سفارش", payments: "دریافت وجه", discounts: "تخفیف مشتری", cancelOrders: "لغو سفارش", editOrders: "اصلاح سفارش و میز", refunds: "برگشت وجه", shifts: "شیفت صندوق", reports: "گزارش‌ها", exports: "خروجی فایل", exportCustomerContact: "خروجی اطلاعات تماس مشتری", menu: "مدیریت منو", tables: "مدیریت میزها", delivery: "مدیریت ارسال" };
 function StaffEditor({ member, session, server, onSuccess, onClose }: Common & { member: StaffMember | null; onClose(): void }) {
   const [name, setName] = useState(""), [email, setEmail] = useState(""), [password, setPassword] = useState("");
   const [permissions, setPermissions] = useState(member?.permissions), [active, setActive] = useState(member?.isActive ?? true);

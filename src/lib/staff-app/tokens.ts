@@ -16,14 +16,15 @@ function signingKey() {
   if (!secret || secret.length < 32) throw new StaffApiError(503, "کلید امن ورود اپ روی سرور تنظیم نشده است.", "AUTH_NOT_CONFIGURED");
   return createHmac("sha256", secret).update(audience).digest();
 }
-export function credentialStamp(passwordHash: string) {
-  return createHash("sha256").update(passwordHash).digest("hex");
+export function credentialStamp(passwordHash: string, sessionVersion = 0) {
+  const key = sessionVersion === 0 ? passwordHash : `${sessionVersion}:${passwordHash}`;
+  return createHash("sha256").update(key).digest("hex");
 }
 function mac(value: string) { return createHmac("sha256", signingKey()).update(value).digest(); }
 
-export function issueStaffToken(userId: string, restaurantId: string, passwordHash: string, now = Date.now()) {
+export function issueStaffToken(userId: string, restaurantId: string, passwordHash: string, now = Date.now(), sessionVersion = 0) {
   const iat = Math.floor(now / 1000);
-  const claims: StaffToken = { sub: userId, rid: restaurantId, stamp: credentialStamp(passwordHash),
+  const claims: StaffToken = { sub: userId, rid: restaurantId, stamp: credentialStamp(passwordHash, sessionVersion),
     jti: randomUUID(), aud: audience, iat, exp: iat + STAFF_TOKEN_SECONDS };
   const header = Buffer.from(JSON.stringify({ alg: "HS256", typ: "JWT" })).toString("base64url");
   const payload = Buffer.from(JSON.stringify(claims)).toString("base64url");

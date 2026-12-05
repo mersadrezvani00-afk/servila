@@ -29,7 +29,7 @@ function Screen() {
   const session: Session = {
     accessToken: "invalid-preview-token", expiresAt: ago(-60), user: { id: "qa-waiter", name: "گارسون پیش‌نمایش", email: "preview@example.invalid", role: "STAFF" },
     restaurant: { id: "qa", name: "رستوران دمو", slug: "qa" }, role: manager ? "RESTAURANT_OWNER" : "STAFF",
-    permissions: { pos: !noPos, payments: manager, discounts: manager, cancelOrders: manager, editOrders: manager, refunds: manager, shifts: manager, reports: manager, exports: manager, menu: manager, tables: manager, delivery: manager },
+    permissions: { pos: !noPos, payments: manager, discounts: manager, cancelOrders: manager, editOrders: manager, refunds: manager, shifts: manager, reports: manager, exports: manager, exportCustomerContact: manager, menu: manager, tables: manager, delivery: manager },
     restaurants: [],
   };
   const tables: Table[] = [7, 12, 3].map(value => ({ id: "t" + value, name: long && value === 7 ? "میز بزرگ کنار پنجره سالن اصلی" : String(value), code: "T" + value,

@@ -17,6 +17,7 @@ import { formatLocalizedDate } from "@/lib/localization";
 import { schedulePlatformSmsEvent } from "@/lib/sms/platform-events";
 import {
   requireAdminCrossTenantAccess,
+  requireRecentAdminVerification,
   requireSuperAdmin,
 } from "@/lib/tenant";
 import {
@@ -539,7 +540,7 @@ async function setRestaurantStatusAction(formData: FormData) {
 }
 
 async function saveUserAction(formData: FormData) {
-  const actor = await requireSuperAdmin();
+  const actor = await requireRecentAdminVerification("/admin/users");
   const result = adminUserFormSchema.safeParse({
     id: toString(formData.get("id")),
     name: toString(formData.get("name")),
@@ -556,6 +557,8 @@ async function saveUserAction(formData: FormData) {
   const data = result.data;
 
   if (data.id) {
+    const previous = await prisma.user.findUnique({ where: { id: data.id }, select: { role: true, email: true, updatedAt: true } });
+    if (!previous) return finish(formData, "error", "کاربر پیدا نشد.");
     try {
       await assertUniqueUserEmail(data.email, data.id);
       await ensureSuperAdminCountNotBroken(data.role, data.id, true);
@@ -578,11 +581,16 @@ async function saveUserAction(formData: FormData) {
     if (data.password) {
       payload.passwordHash = await hash(data.password, 12);
     }
+    const revoke = Boolean(data.password) || previous.role !== data.role || previous.email !== data.email;
 
     try {
       await prisma.user.update({
-        where: { id: data.id },
-        data: payload,
+        where: { id: data.id, updatedAt: previous.updatedAt },
+        data: {
+          ...payload,
+          ...(revoke ? { sessionVersion: { increment: 1 } } : {}),
+          ...(previous.email !== data.email ? { emailVerified: null } : {}),
+        },
       });
     } catch (error) {
       logActionFailure("saveUser.update", error);
@@ -641,7 +649,7 @@ async function saveUserAction(formData: FormData) {
 }
 
 async function setUserActiveAction(formData: FormData) {
-  const actor = await requireSuperAdmin();
+  const actor = await requireRecentAdminVerification("/admin/users");
   const result = adminUserActiveFormSchema.safeParse({
     id: toString(formData.get("id")),
     isActive: toBoolean(formData.get("isActive")),
@@ -656,7 +664,7 @@ async function setUserActiveAction(formData: FormData) {
 
   const targetUser = await prisma.user.findUnique({
     where: { id: userId },
-    select: { id: true, role: true, email: true, isActive: true },
+    select: { id: true, role: true, email: true, isActive: true, updatedAt: true },
   });
 
   if (!targetUser) return finish(formData, "error", "کاربر پیدا نشد.");
@@ -672,8 +680,8 @@ async function setUserActiveAction(formData: FormData) {
 
   try {
     await prisma.user.update({
-      where: { id: userId },
-      data: { isActive },
+      where: { id: userId, updatedAt: targetUser.updatedAt },
+      data: { isActive, ...(targetUser.isActive !== isActive ? { sessionVersion: { increment: 1 } } : {}) },
     });
   } catch (error) {
     logActionFailure("setUserActive.update", error);
@@ -693,7 +701,7 @@ async function setUserActiveAction(formData: FormData) {
 }
 
 async function saveRestaurantAccessAction(formData: FormData) {
-  const actor = await requireSuperAdmin();
+  const actor = await requireRecentAdminVerification("/admin/restaurants");
   const result = adminRestaurantAccessFormSchema.safeParse({
     id: toString(formData.get("id")),
     userId: toString(formData.get("userId")),
@@ -753,21 +761,21 @@ async function saveRestaurantAccessAction(formData: FormData) {
         nextIsActive: data.isActive,
       });
 
-      await prisma.restaurantUser.update({
-        where: { id: existing.id },
-        data: {
-          role: data.role,
-          isActive: data.isActive,
-        },
+      await prisma.$transaction(async (tx) => {
+        await tx.restaurantUser.update({
+          where: { id: existing.id, role: existing.role, isActive: existing.isActive },
+          data: { role: data.role, isActive: data.isActive },
+        });
+        if (existing.role !== data.role || existing.isActive !== data.isActive) {
+          await tx.user.update({ where: { id: data.userId }, data: { sessionVersion: { increment: 1 } } });
+        }
       });
     } else {
-      await prisma.restaurantUser.create({
-        data: {
-          userId: data.userId,
-          restaurantId: data.restaurantId,
-          role: data.role,
-          isActive: data.isActive,
-        },
+      await prisma.$transaction(async (tx) => {
+        await tx.restaurantUser.create({ data: {
+          userId: data.userId, restaurantId: data.restaurantId, role: data.role, isActive: data.isActive,
+        } });
+        if (data.isActive) await tx.user.update({ where: { id: data.userId }, data: { sessionVersion: { increment: 1 } } });
       });
     }
   } catch (error) {
@@ -789,7 +797,7 @@ async function saveRestaurantAccessAction(formData: FormData) {
 }
 
 async function removeRestaurantAccessAction(formData: FormData) {
-  const actor = await requireSuperAdmin();
+  const actor = await requireRecentAdminVerification("/admin/restaurants");
   const result = adminRestaurantAccessRemoveFormSchema.safeParse({
     id: toString(formData.get("id")),
   });
@@ -827,7 +835,10 @@ async function removeRestaurantAccessAction(formData: FormData) {
   }
 
   try {
-    await prisma.restaurantUser.delete({ where: { id: restaurantUserId } });
+    await prisma.$transaction(async (tx) => {
+      await tx.restaurantUser.delete({ where: { id: restaurantUserId, isActive: membership.isActive, role: membership.role } });
+      await tx.user.update({ where: { id: membership.userId }, data: { sessionVersion: { increment: 1 } } });
+    });
   } catch (error) {
     logActionFailure("removeRestaurantAccess.delete", error);
     return finish(formData, "error", "حذف دسترسی رستوران انجام نشد.");
@@ -1104,7 +1115,7 @@ async function saveRestaurantSubscriptionAction(formData: FormData) {
 }
 
 async function savePaymentAction(formData: FormData) {
-  const actor = await requireSuperAdmin();
+  const actor = await requireRecentAdminVerification("/admin/payments");
   const result = adminPaymentFormSchema.safeParse({
     id: toString(formData.get("id")),
     restaurantId: toString(formData.get("restaurantId")),

@@ -5,6 +5,8 @@ declare module "next-auth" {
   interface User {
     role: "USER" | "SUPER_ADMIN";
     isActive: boolean;
+    sessionVersion: number;
+    adminSessionId?: string;
     activeRestaurantId?: string;
     restaurantSlug?: string;
     restaurantRole?: RestaurantUserRole;
@@ -15,6 +17,8 @@ declare module "next-auth" {
       id: string;
       role: "USER" | "SUPER_ADMIN";
       isActive: boolean;
+      sessionVersion: number;
+      adminSessionId?: string;
       activeRestaurantId?: string;
       restaurantSlug?: string;
       restaurantRole?: RestaurantUserRole;
@@ -27,6 +31,8 @@ declare module "next-auth/jwt" {
     id: string;
     role: "USER" | "SUPER_ADMIN";
     isActive: boolean;
+    sessionVersion?: number;
+    adminSessionId?: string;
     activeRestaurantId?: string;
     restaurantSlug?: string;
     restaurantRole?: RestaurantUserRole;

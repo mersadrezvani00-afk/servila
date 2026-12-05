@@ -3,6 +3,7 @@ import { validCustomerCampaignCronSecret as validSecret } from "@/lib/customer-c
 import { getPersistentAlertSnapshot } from "@/lib/operations-observability";
 import { withOperationalHeartbeat } from "@/lib/operations-health";
 import { expireAbandonedOnlineOrders } from "@/lib/payments/recovery";
+import { prisma } from "@/lib/prisma";
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 export async function POST(request: Request) {
@@ -10,6 +11,14 @@ export async function POST(request: Request) {
   try {
     const counts = await withOperationalHeartbeat("operations", async () => {
       const { expiredOrders } = await expireAbandonedOnlineOrders();
+      const expiry = { lte: new Date() };
+      await prisma.$transaction([
+        prisma.adminAuthProof.deleteMany({ where: { expiresAt: expiry } }),
+        prisma.adminLoginSession.deleteMany({ where: { expiresAt: expiry } }),
+        prisma.adminPasskeyEnrollment.deleteMany({ where: { expiresAt: expiry } }),
+        prisma.registrationChallenge.deleteMany({ where: { expiresAt: expiry } }),
+        prisma.securityThrottle.deleteMany({ where: { expiresAt: expiry } }),
+      ]);
       const snapshot = await getPersistentAlertSnapshot();
       if (!snapshot.observationSource.available) throw new Error("PERSISTENCE_UNAVAILABLE");
       return { open: snapshot.openCount, critical: snapshot.openCriticalCount, expiredOrders };

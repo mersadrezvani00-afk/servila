@@ -1,12 +1,46 @@
 import { z } from "zod";
-export const STAFF_PERMISSIONS = { pos: "ثبت سفارش صندوق", payments: "ثبت دریافت وجه", discounts: "استفاده از تخفیف مشتری", cancelOrders: "لغو و رد سفارش", editOrders: "اصلاح سفارش باز و انتقال میز", refunds: "برگشت وجه دستی", shifts: "مدیریت شیفت و صندوق", reports: "مشاهدهٔ گزارش‌ها", exports: "دریافت خروجی", menu: "مدیریت منو", tables: "مدیریت میزها", delivery: "مدیریت ارسال" } as const;
+
+const generalPermissions = {
+  pos: "ثبت سفارش صندوق",
+  payments: "ثبت دریافت وجه",
+  discounts: "استفاده از تخفیف مشتری",
+  cancelOrders: "لغو و رد سفارش",
+  editOrders: "اصلاح سفارش باز و انتقال میز",
+  refunds: "برگشت وجه دستی",
+  shifts: "مدیریت شیفت و صندوق",
+  reports: "مشاهدهٔ گزارش‌ها",
+  exports: "دریافت خروجی",
+  menu: "مدیریت منو",
+  tables: "مدیریت میزها",
+  delivery: "مدیریت ارسال",
+} as const;
+
+export const STAFF_PERMISSIONS = {
+  ...generalPermissions,
+  exportCustomerContact: "خروجی اطلاعات تماس و یادداشت مشتری",
+} as const;
 export type StaffPermission = keyof typeof STAFF_PERMISSIONS;
-export const staffPermissionSchema = z.object(Object.fromEntries(Object.keys(STAFF_PERMISSIONS).map(key => [key, z.boolean()])) as Record<StaffPermission, z.ZodBoolean>).strict();
+
+const generalShape = Object.fromEntries(
+  Object.keys(generalPermissions).map((key) => [key, z.boolean()]),
+) as Record<keyof typeof generalPermissions, z.ZodBoolean>;
+export const staffPermissionSchema = z.object({
+  ...generalShape,
+  exportCustomerContact: z.boolean().default(false),
+}).strict();
+
+const kitchenPermissions = new Set<StaffPermission>(["pos", "cancelOrders", "exports"]);
+const restrictedByDefault = new Set<StaffPermission>(["refunds", "reports", "menu", "tables", "exports", "exportCustomerContact"]);
+
 export function staffPermissions(role: string, input: unknown): Record<StaffPermission, boolean> {
-  const owner = role === "RESTAURANT_OWNER" || role === "SUPER_ADMIN", kitchen = role === "KITCHEN_STAFF";
-  const defaults = Object.fromEntries(Object.keys(STAFF_PERMISSIONS).map(key => [key, owner || (!kitchen && !["refunds", "reports", "menu", "tables"].includes(key)) || (kitchen && ["pos", "cancelOrders", "exports"].includes(key))])) as Record<StaffPermission, boolean>;
+  const owner = role === "RESTAURANT_OWNER" || role === "SUPER_ADMIN";
+  const kitchen = role === "KITCHEN_STAFF";
+  const keys = Object.keys(STAFF_PERMISSIONS) as StaffPermission[];
   const parsed = staffPermissionSchema.safeParse(input);
-  if (owner || input == null) return defaults;
-  if (!parsed.success) return Object.fromEntries(Object.keys(STAFF_PERMISSIONS).map(key => [key, false])) as Record<StaffPermission, boolean>;
-  return kitchen ? Object.fromEntries(Object.keys(STAFF_PERMISSIONS).map(key => [key, ["pos", "cancelOrders", "exports"].includes(key) && parsed.data[key as StaffPermission]])) as Record<StaffPermission, boolean> : parsed.data;
+  return Object.fromEntries(keys.map((key) => {
+    if (owner) return [key, true];
+    if (kitchen && !kitchenPermissions.has(key)) return [key, false];
+    if (input == null) return [key, !restrictedByDefault.has(key)];
+    return [key, parsed.success && parsed.data[key]];
+  })) as Record<StaffPermission, boolean>;
 }

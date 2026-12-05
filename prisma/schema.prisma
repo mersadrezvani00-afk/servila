@@ -186,8 +186,13 @@ model User {
   passwordHash    String?
   role            UserRole         @default(USER)
   isActive        Boolean          @default(true)
+  sessionVersion  Int              @default(0)
   restaurantUsers RestaurantUser[]
   adminRestaurantWorkspaces AdminRestaurantWorkspace[]
+  adminPasskeys   AdminPasskey[]
+  adminPasskeyEnrollment AdminPasskeyEnrollment?
+  adminAuthProofs AdminAuthProof[]
+  adminLoginSessions AdminLoginSession[]
   auditLogs       AuditLog[]       @relation("AuditLogActor")
   menuImportBatches MenuImportBatch[]
   notifications   Notification[]
@@ -280,12 +285,98 @@ model AdminRestaurantWorkspace {
   tokenHash    String     @id
   userId       String
   restaurantId String
+  adminSessionId String?
   expiresAt    DateTime
   user         User       @relation(fields: [userId], references: [id], onDelete: Cascade)
   restaurant   Restaurant @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+  adminSession AdminLoginSession? @relation(fields: [adminSessionId], references: [id], onDelete: Cascade)
 
   @@index([userId, expiresAt])
   @@index([restaurantId])
+  @@index([adminSessionId])
+}
+
+model AdminPasskey {
+  id          String   @id
+  userId      String
+  publicKey   Bytes
+  counter     BigInt
+  createdAt   DateTime @default(now())
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+model AdminPasskeyEnrollment {
+  userId         String   @id
+  tokenHash      String
+  sessionVersion Int
+  expiresAt      DateTime
+  user           User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+enum AdminAuthProofKind {
+  ENROLL
+  AUTHENTICATE
+  LOGIN_TICKET
+  STEP_UP
+}
+
+model AdminAuthProof {
+  tokenHash      String             @id
+  kind           AdminAuthProofKind
+  userId         String
+  sessionVersion Int
+  challenge      String?
+  enrollmentHash String?
+  adminSessionId String?
+  expiresAt      DateTime
+  user           User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([expiresAt])
+  @@index([userId])
+}
+
+model AdminLoginSession {
+  id             String   @id @default(cuid())
+  userId         String
+  sessionVersion Int
+  verifiedAt     DateTime
+  verificationProofHash String?
+  expiresAt      DateTime
+  user           User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  workspaces     AdminRestaurantWorkspace[]
+
+  @@index([userId])
+  @@index([expiresAt])
+}
+
+model RegistrationChallenge {
+  tokenHash      String   @id
+  email          String
+  name           String
+  restaurantName String
+  passwordHash   String
+  codeHash       String
+  attempts       Int      @default(0)
+  expiresAt      DateTime
+
+  @@index([expiresAt])
+}
+
+model SecurityThrottle {
+  key           String   @id
+  attempts      Int
+  nextAttemptAt DateTime
+  expiresAt     DateTime
+
+  @@index([expiresAt])
+}
+
+model ImageStorageBudget {
+  id         String   @id
+  usedBytes  BigInt
+  measuredAt DateTime
 }
 
 model RestaurantPublicSlug {
@@ -824,6 +915,7 @@ model Payment {
   status                PaymentStatus   @default(PENDING)
   provider              PaymentProvider @default(MANUAL)
   providerPaymentId     String?
+  gatewayReturnProofRequired Boolean  @default(false)
   providerTransactionId String?
   paidAt                DateTime?
   failureReason         String?

@@ -3,6 +3,7 @@ import type { RestaurantUserRole } from "@prisma/client";
 
 import { auth } from "@/auth";
 import { getAdminRestaurantWorkspace } from "@/lib/admin/restaurant-workspace";
+import { adminHasVerification } from "@/lib/auth/admin-passkeys";
 import { prisma } from "@/lib/prisma";
 import { assertRestaurantPlanFeature } from "@/lib/plan-features";
 
@@ -24,6 +25,8 @@ export type RestaurantAccess = {
     email?: string | null;
     name?: string | null;
     role: "USER" | "SUPER_ADMIN";
+    sessionVersion?: number;
+    adminSessionId?: string;
   };
   restaurant: {
     id: string;
@@ -44,6 +47,16 @@ export async function requireUser() {
 export async function requireSuperAdmin() {
   const user = await requireUser();
   if (user.role !== "SUPER_ADMIN") notFound();
+  return user;
+}
+
+export async function hasRecentAdminVerification(user: { id: string; sessionVersion: number; adminSessionId?: string }) {
+  return adminHasVerification(user.adminSessionId, user.id, user.sessionVersion);
+}
+
+export async function requireRecentAdminVerification(returnTo: string) {
+  const user = await requireSuperAdmin();
+  if (!await hasRecentAdminVerification(user)) redirect(`/admin/verify?${new URLSearchParams({ returnTo })}`);
   return user;
 }
 
@@ -80,7 +93,7 @@ async function findRestaurantAccess(
   allowedRoles: readonly RestaurantUserRole[],
 ): Promise<RestaurantAccess | null> {
   if (user.role === "SUPER_ADMIN") {
-    const workspace = await getAdminRestaurantWorkspace(user.id);
+    const workspace = await getAdminRestaurantWorkspace(user.id, user.adminSessionId, user.sessionVersion);
     if (workspace?.restaurant.id !== restaurant.id || !allowedRoles.includes("RESTAURANT_OWNER")) return null;
 
     return {

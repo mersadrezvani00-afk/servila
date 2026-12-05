@@ -1,4 +1,5 @@
-import { createHash } from "node:crypto";
+import { createHash, timingSafeEqual } from "node:crypto";
+import { isIP } from "node:net";
 import { createClient } from "redis";
 
 type RedisClient = ReturnType<typeof createClient>;
@@ -24,13 +25,19 @@ function digest(value: string) {
 }
 
 export function clientIpFromHeaders(headers: Headers) {
-  const forwarded = headers.get("x-forwarded-for")?.split(",")[0]?.trim();
-  return (
-    forwarded ||
-    headers.get("x-real-ip")?.trim() ||
-    headers.get("cf-connecting-ip")?.trim() ||
-    "unknown"
-  );
+  const expected = process.env.TRUSTED_PROXY_SECRET?.trim();
+  const supplied = headers.get("x-servila-proxy-proof");
+  if (!expected || expected.length < 32 || !supplied || supplied.length > 256) return "unknown";
+
+  const proof = Buffer.from(supplied);
+  const secret = Buffer.from(expected);
+  if (proof.length !== secret.length || !timingSafeEqual(proof, secret)) return "unknown";
+
+  const address = headers.get("x-servila-client-ip")?.trim().toLowerCase() ?? "";
+  if (address.length > 45) return "unknown";
+  const unwrapped = address.startsWith("::ffff:") ? address.slice(7) : address;
+  if (isIP(unwrapped) === 4) return unwrapped;
+  return isIP(address) === 6 && !address.includes("%") ? new URL(`http://[${address}]`).hostname : "unknown";
 }
 
 export function opaqueRateLimitIdentifier(value: string) {

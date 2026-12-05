@@ -10,7 +10,7 @@ import {
 } from "@/lib/action-result";
 import { prisma } from "@/lib/prisma";
 import { encryptSmsSetting } from "@/lib/sms/settings-crypto";
-import { requireSuperAdmin } from "@/lib/tenant";
+import { requireRecentAdminVerification } from "@/lib/tenant";
 
 const smsProviderSettingsSchema = z
   .object({
@@ -51,8 +51,8 @@ function checked(value: FormDataEntryValue | null) {
 }
 
 export async function savePlatformSmsSettings(formData: FormData) {
+  await requireRecentAdminVerification("/admin/settings/sms");
   try {
-    await requireSuperAdmin();
     const parsed = smsProviderSettingsSchema.safeParse({
       baseNumber: formData.get("baseNumber")?.toString(),
       enabled: checked(formData.get("enabled")),

@@ -6,8 +6,9 @@ import {
 } from "@/lib/errors";
 import { PaymentProviderError } from "@/lib/payments/provider";
 import { customerPaymentErrorMessage } from "@/lib/payments/customer-messages";
+import { verifyPaymentReturn } from "@/lib/payments/payment-links";
+import { claimSecurityAttempt } from "@/lib/auth/security-throttle";
 import {
-  cancelPaymentByAuthority,
   paymentResultUrl,
   verifyAndFinalizePayment,
 } from "@/lib/payments/service";
@@ -15,7 +16,7 @@ import { prisma } from "@/lib/prisma";
 
 function normalizeAuthority(value: string | null) {
   const authority = value?.trim() ?? "";
-  return authority.length >= 10 && authority.length <= 100
+  return authority.length >= 10 && authority.length <= 100 && !authority.startsWith("init:")
     ? authority
     : null;
 }
@@ -45,7 +46,7 @@ async function handleGet(request: Request) {
         providerPaymentId: authority,
       },
     },
-    select: { id: true },
+    select: { id: true, gatewayReturnProofRequired: true },
   });
 
   if (!payment) {
@@ -55,15 +56,19 @@ async function handleGet(request: Request) {
     );
   }
 
-  if (status !== "OK") {
-    await cancelPaymentByAuthority(authority);
-    return NextResponse.redirect(paymentResultUrl(payment.id));
-  }
+  const returnExpiry = verifyPaymentReturn(payment.id, url.searchParams.get("returnProof"));
+  const outcome = () => returnExpiry
+    ? NextResponse.redirect(paymentResultUrl(payment.id, returnExpiry))
+    : NextResponse.json({ message: "نتیجهٔ پرداخت را از پیگیری سفارش یا صورتحساب بررسی کنید." });
+  if (status !== "OK") return outcome();
+  if (!returnExpiry && payment.gatewayReturnProofRequired) return outcome();
+
+  const scope = returnExpiry ? "payment-return" : "payment-return-legacy";
+  if (!await claimSecurityAttempt({ scope, identifier: payment.id, limit: 5, windowMs: 300_000 })) return outcome();
 
   try {
-    let result;
     try {
-      result = await verifyAndFinalizePayment(authority);
+      await verifyAndFinalizePayment(authority, { confirmedOnly: true });
     } catch (error) {
       const retryable =
         error instanceof PaymentProviderError &&
@@ -71,9 +76,9 @@ async function handleGet(request: Request) {
           error.code,
         );
       if (!retryable) throw error;
-      result = await verifyAndFinalizePayment(authority);
+      await verifyAndFinalizePayment(authority, { confirmedOnly: true });
     }
-    return NextResponse.redirect(paymentResultUrl(result.paymentId));
+    return outcome();
   } catch (error) {
     console.error("[payment-webhook]", error);
     if (
@@ -86,7 +91,7 @@ async function handleGet(request: Request) {
       ), error);
     }
     return attachErrorResponseSource(
-      NextResponse.redirect(paymentResultUrl(payment.id)),
+      outcome(),
       error,
     );
   }

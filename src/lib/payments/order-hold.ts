@@ -20,7 +20,10 @@ export async function withPaymentTransaction<T>(run: (tx: Prisma.TransactionClie
     try {
       return await prisma.$transaction(run, { isolationLevel: "Serializable" });
     } catch (error) {
-      if (!(error instanceof Prisma.PrismaClientKnownRequestError) || error.code !== "P2034" || attempt >= 2) throw error;
+      if (!(error instanceof Prisma.PrismaClientKnownRequestError) || attempt >= 2) throw error;
+
+      const retryable = error.code === "P2034" || (error.code === "P2010" && error.meta?.code === "40001");
+      if (!retryable) throw error;
     }
   }
 }

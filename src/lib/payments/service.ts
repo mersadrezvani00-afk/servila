@@ -1,7 +1,7 @@
 import { revalidatePath } from "next/cache";
 import { BillingInterval, Prisma, type OrderPaymentReviewReason, type OrderStatus } from "@prisma/client";
-import { createHmac, timingSafeEqual } from "node:crypto";
-
+import { claimSecurityAttempt } from "@/lib/auth/security-throttle";
+import { paymentGatewayCallbackUrl, paymentResultAccessToken, verifyPaymentResultAccess } from "@/lib/payments/payment-links";
 import { toZarinpalAmount } from "@/lib/payments/money";
 import { PaymentProviderError } from "@/lib/payments/provider";
 import {
@@ -18,6 +18,7 @@ import { assignRefundFollowup } from "@/lib/order-cancellation";
 import { tableSessionTimeoutDate } from "@/lib/table-sessions";
 
 export type PaymentFlow = "order" | "subscription";
+export { paymentResultAccessToken, verifyPaymentResultAccess } from "@/lib/payments/payment-links";
 
 export type PaymentStartResult = {
   authority: string;
@@ -45,12 +46,14 @@ export const orderPaymentContextSelect = {
 type OrderPaymentContext = Prisma.OrderGetPayload<{ select: typeof orderPaymentContextSelect }>;
 type RetryOrderPayment = {
   restaurantId: string; subscriptionId: string | null; provider: string; status: string;
+  providerPaymentId?: string | null;
   amountInCents: number; currency: string; order: OrderPaymentContext | null;
 };
 
 export function canRetryOrderPayment(payment: RetryOrderPayment, now = new Date()) {
   const order = payment.order;
-  if (!order || payment.subscriptionId || payment.provider !== "ZARINPAL" || !["CANCELED", "FAILED"].includes(payment.status) ||
+  const resumable = payment.status === "PENDING" && isAuthorityReady(payment.providerPaymentId ?? null);
+  if (!order || payment.subscriptionId || payment.provider !== "ZARINPAL" || (!resumable && !["CANCELED", "FAILED"].includes(payment.status)) ||
     payment.restaurantId !== order.restaurantId || order.restaurant.status !== "ACTIVE" || order.restaurant.orderingMode !== "ORDER_ACTIVE" ||
     order.restaurant.paymentMode === "CASH_ONLY" || ["DRAFT", "CANCELLED", "REJECTED"].includes(order.status) || onlineOrderWindowEnded(order, now) ||
     order.totalInCents <= 0 || order.totalInCents !== payment.amountInCents || order.currency !== payment.currency) return false;
@@ -69,34 +72,9 @@ function appOrigin() {
   return value.replace(/\/+$/, "");
 }
 
-export function paymentResultUrl(paymentId: string) {
-  return `${appOrigin()}/payments/result?paymentId=${encodeURIComponent(paymentId)}&access=${encodeURIComponent(paymentResultAccessToken(paymentId))}`;
-}
-
-function paymentResultSecret() {
-  const secret =
-    process.env.AUTH_SECRET?.trim() || process.env.PAYMENT_SETTINGS_ENCRYPTION_KEY?.trim();
-  if (!secret) throw new Error("Payment result access secret is not configured.");
-  return secret;
-}
-
-export function paymentResultAccessToken(paymentId: string) {
-  return createHmac("sha256", paymentResultSecret())
-    .update(`payment-result:${paymentId}`)
-    .digest("base64url");
-}
-
-export function verifyPaymentResultAccess(
-  paymentId: string,
-  accessToken: string | null | undefined,
-) {
-  if (!accessToken) return false;
-  const expected = Buffer.from(paymentResultAccessToken(paymentId));
-  const received = Buffer.from(accessToken);
-  return (
-    expected.length === received.length &&
-    timingSafeEqual(expected, received)
-  );
+export function paymentResultUrl(paymentId: string, returnExpiry: number) {
+  const access = paymentResultAccessToken(paymentId, new Date(), returnExpiry);
+  return `${appOrigin()}/payments/result?${new URLSearchParams({ paymentId, access })}`;
 }
 
 function isAuthorityReady(value: string | null) {
@@ -188,7 +166,7 @@ export async function startOrderPayment(input: OrderPaymentInput): Promise<Payme
       });
       const retrySource = "paymentId" in input ? await transaction.payment.findUnique({
         where: { id: input.paymentId }, select: {
-          restaurantId: true, subscriptionId: true, provider: true, status: true, amountInCents: true, currency: true,
+          restaurantId: true, subscriptionId: true, provider: true, providerPaymentId: true, status: true, amountInCents: true, currency: true,
           order: { select: orderPaymentContextSelect },
         },
       }) : null;
@@ -301,6 +279,7 @@ export async function startOrderPayment(input: OrderPaymentInput): Promise<Payme
           orderId: order.id,
           provider: "ZARINPAL",
           providerPaymentId: temporaryAuthority,
+          gatewayReturnProofRequired: true,
           restaurantId: order.restaurantId,
           status: "PENDING",
         },
@@ -344,7 +323,7 @@ export async function startOrderPayment(input: OrderPaymentInput): Promise<Payme
     );
     const created = await configuration.provider.createPayment({
       amount: providerAmount,
-      callbackUrl: configuration.callbackUrl,
+      callbackUrl: paymentGatewayCallbackUrl(configuration.callbackUrl, intent.payment.id),
       description: `سفارش #${intent.order.orderNumber} - ${intent.order.restaurant.name}`,
       metadata: {
         order_id: intent.order.id,
@@ -488,6 +467,7 @@ export async function startSubscriptionPayment(input: {
           currency: plan.currency,
           provider: "ZARINPAL",
           providerPaymentId: temporaryAuthority,
+          gatewayReturnProofRequired: true,
           restaurantId: restaurant.id,
           status: "PENDING",
           subscriptionId: subscription.id,
@@ -527,7 +507,7 @@ export async function startSubscriptionPayment(input: {
         intent.plan.priceInCents,
         intent.plan.currency,
       ),
-      callbackUrl: configuration.callbackUrl,
+      callbackUrl: paymentGatewayCallbackUrl(configuration.callbackUrl, intent.payment.id),
       description: `اشتراک ${intent.plan.name} - ${intent.restaurant.name}`,
       metadata: {
         payment_id: intent.payment.id,
@@ -554,31 +534,6 @@ export async function startSubscriptionPayment(input: {
     );
     throw error;
   }
-}
-
-export async function cancelPaymentByAuthority(authority: string) {
-  const payment = await prisma.payment.findUnique({
-    where: {
-      provider_providerPaymentId: {
-        provider: "ZARINPAL",
-        providerPaymentId: authority,
-      },
-    },
-    select: { id: true, restaurantId: true, status: true },
-  });
-  if (!payment || payment.status === "SUCCEEDED") return payment;
-
-  await prisma.payment.updateMany({
-    where: scopedPaymentWhere(payment.restaurantId, {
-      id: payment.id,
-      status: "PENDING",
-    }),
-    data: {
-      failureReason: "Payment canceled before verification.",
-      status: "CANCELED",
-    },
-  });
-  return payment;
 }
 
 async function releaseOrAdmitPaidOrder(tx: Prisma.TransactionClient, order: {
@@ -614,7 +569,7 @@ async function releaseOrAdmitPaidOrder(tx: Prisma.TransactionClient, order: {
   return { admitted: true, review: null };
 }
 
-export async function verifyAndFinalizePayment(authority: string) {
+export async function verifyAndFinalizePayment(authority: string, options: { confirmedOnly?: boolean } = {}) {
   const payment = await prisma.payment.findUnique({
     where: {
       provider_providerPaymentId: {
@@ -660,7 +615,7 @@ export async function verifyAndFinalizePayment(authority: string) {
   });
 
   if (!verified.success) {
-    await prisma.payment.updateMany({
+    if (!options.confirmedOnly) await prisma.payment.updateMany({
       where: scopedPaymentWhere(payment.restaurantId, {
         id: payment.id,
         status: { notIn: payment.order?.onlinePaymentExpiresAt ? ["SUCCEEDED", "REFUNDED", "EXPIRED"] : ["SUCCEEDED", "REFUNDED"] },
@@ -876,7 +831,10 @@ export async function reconcilePaymentById(
     );
   }
 
-  await verifyAndFinalizePayment(payment.providerPaymentId!);
+  if (!await claimSecurityAttempt({ scope: "payment-result-reconcile", identifier: paymentId, limit: 5, windowMs: 60_000 })) {
+    return { paymentId, status: payment.status };
+  }
+  await verifyAndFinalizePayment(payment.providerPaymentId!, { confirmedOnly: true });
   const updated = await prisma.payment.findUniqueOrThrow({
     where: { id: paymentId },
     select: { status: true },

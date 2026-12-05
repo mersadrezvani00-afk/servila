@@ -83,19 +83,21 @@ export async function acquireSseConnection(userId: string, restaurantId: string)
 export async function sseAccessIsCurrent(input: {
   allowedRoles: readonly RestaurantUserRole[];
   adminWorkspaceTokenHash?: string;
+  adminSessionId?: string;
+  sessionVersion?: number;
   restaurantId: string;
   userId: string;
 }) {
   if (input.adminWorkspaceTokenHash) {
-    const workspace = await findAdminRestaurantWorkspace(input.userId, input.adminWorkspaceTokenHash);
+    const workspace = await findAdminRestaurantWorkspace(input.userId, input.adminWorkspaceTokenHash, input.adminSessionId, input.sessionVersion);
     return workspace?.restaurant.id === input.restaurantId;
   }
 
   const user = await prisma.user.findUnique({
     where: { id: input.userId },
-    select: { isActive: true, role: true },
+    select: { isActive: true, role: true, sessionVersion: true },
   });
-  if (!user?.isActive || user.role === "SUPER_ADMIN") return false;
+  if (!user?.isActive || user.role === "SUPER_ADMIN" || user.sessionVersion !== (input.sessionVersion ?? 0)) return false;
 
   const restaurant = await prisma.restaurant.findFirst({
     where: { id: input.restaurantId, status: "ACTIVE" },

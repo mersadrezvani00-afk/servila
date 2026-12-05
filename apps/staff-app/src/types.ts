@@ -1,4 +1,4 @@
-export type Permission = "pos" | "payments" | "discounts" | "cancelOrders" | "editOrders" | "refunds" | "shifts" | "reports" | "exports" | "menu" | "tables" | "delivery";
+export type Permission = "pos" | "payments" | "discounts" | "cancelOrders" | "editOrders" | "refunds" | "shifts" | "reports" | "exports" | "exportCustomerContact" | "menu" | "tables" | "delivery";
 export type Session = {
   accessToken: string; expiresAt: string;
   user: { id: string; name: string | null; email: string; role: string };

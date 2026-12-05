@@ -13,13 +13,16 @@ function hashToken(token: string) {
   return createHash("sha256").update(token).digest("hex");
 }
 
-export function findAdminRestaurantWorkspace(userId: string, tokenHash: string) {
+export function findAdminRestaurantWorkspace(userId: string, tokenHash: string, adminSessionId?: string, sessionVersion?: number) {
+  if (!adminSessionId || sessionVersion === undefined) return null;
   return prisma.adminRestaurantWorkspace.findUnique({
     where: {
       tokenHash,
       userId,
+      adminSessionId,
       expiresAt: { gt: new Date() },
-      user: { role: "SUPER_ADMIN", isActive: true },
+      user: { role: "SUPER_ADMIN", isActive: true, sessionVersion },
+      adminSession: { userId, sessionVersion, expiresAt: { gt: new Date() } },
       restaurant: { status: "ACTIVE" },
     },
     select: {
@@ -29,12 +32,12 @@ export function findAdminRestaurantWorkspace(userId: string, tokenHash: string) 
   });
 }
 
-export const getAdminRestaurantWorkspace = cache(async (userId: string) => {
+export const getAdminRestaurantWorkspace = cache(async (userId: string, adminSessionId?: string, sessionVersion?: number) => {
   const token = (await cookies()).get(cookieName)?.value;
-  return token ? findAdminRestaurantWorkspace(userId, hashToken(token)) : null;
+  return token ? findAdminRestaurantWorkspace(userId, hashToken(token), adminSessionId, sessionVersion) : null;
 });
 
-export async function startAdminRestaurantWorkspace(userId: string, restaurantId: string) {
+export async function startAdminRestaurantWorkspace(userId: string, restaurantId: string, adminSessionId: string) {
   const cookieStore = await cookies();
   const previousToken = cookieStore.get(cookieName)?.value;
   const token = randomBytes(32).toString("base64url");
@@ -58,7 +61,7 @@ export async function startAdminRestaurantWorkspace(userId: string, restaurantId
       },
     });
     await tx.adminRestaurantWorkspace.create({
-      data: { tokenHash: hashToken(token), userId, restaurantId, expiresAt },
+      data: { tokenHash: hashToken(token), userId, restaurantId, adminSessionId, expiresAt },
     });
     await tx.auditLog.create({
       data: {

@@ -4,7 +4,7 @@ import { redirect } from "next/navigation";
 import { z } from "zod";
 
 import { endAdminRestaurantWorkspace, startAdminRestaurantWorkspace } from "@/lib/admin/restaurant-workspace";
-import { requireSuperAdmin } from "@/lib/tenant";
+import { requireRecentAdminVerification, requireSuperAdmin } from "@/lib/tenant";
 
 const destinationSchema = z.discriminatedUnion("page", [
   z.object({ page: z.literal("overview") }),
@@ -13,10 +13,11 @@ const destinationSchema = z.discriminatedUnion("page", [
 ]);
 
 export async function openRestaurantWorkspace(restaurantId: string, destination: z.infer<typeof destinationSchema>) {
-  const user = await requireSuperAdmin();
+  const user = await requireRecentAdminVerification("/admin/restaurants");
+  if (!user.adminSessionId) redirect("/sign-in");
   const id = z.string().min(1).max(200).parse(restaurantId);
   const target = destinationSchema.parse(destination);
-  const restaurant = await startAdminRestaurantWorkspace(user.id, id);
+  const restaurant = await startAdminRestaurantWorkspace(user.id, id, user.adminSessionId);
 
   if (!restaurant) {
     const flash = new URLSearchParams({ flashType: "error", flashMessage: "فضای کاری فقط برای رستوران فعال در دسترس است." });

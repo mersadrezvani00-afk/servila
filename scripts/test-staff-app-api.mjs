@@ -149,7 +149,7 @@ try {
     await call("me", { token: waiterToken, expected: 401 });
     await db.restaurantUser.update({ where: { id: member.id }, data: { permissions: fixture.rights, isActive: true } });
     await call("staff", { token: managerToken, method: "POST", body: { name: "گارسون جدید", email: `new-${fixture.marker}@example.invalid`, password: fixture.password }, expected: 201 });
-    const created = await login(`new-${fixture.marker}@example.invalid`); assert.deepEqual(created.permissions, fixture.rights);
+    const created = await login(`new-${fixture.marker}@example.invalid`); assert.deepEqual(created.permissions, { ...fixture.rights, exportCustomerContact: false });
     const switched = await call("auth/restaurant", { token: managerToken, method: "POST", body: { slug: `${fixture.marker}-b` } });
     await call("me", { token: managerToken, expected: 401 });
     assert.equal((await call("orders?status=all", { token: switched.accessToken })).orders.length, 0);
