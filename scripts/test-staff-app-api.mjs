@@ -142,11 +142,14 @@ try {
     await call("tables", { token: managerToken, method: "POST", body: { name: "میز ۲", code: "T2", capacity: 2, status: "ACTIVE" }, expected: 201 });
     const member = (await call("staff", { token: managerToken })).staff.find(m => m.userId === fixture.waiterId);
     await call(`staff/${member.id}`, { token: managerToken, method: "PATCH", body: { permissions: { ...fixture.rights, pos: false }, isActive: true, version: member.updatedAt } });
-    await call("orders", { token: waiterToken, method: "POST", body: { ...payload, idempotencyKey: randomUUID() }, expected: 403 });
-    assert.equal((await call("me", { token: waiterToken })).permissions.pos, false);
+    const revoked = await call("orders", { token: waiterToken, method: "POST", body: { ...payload, idempotencyKey: randomUUID() }, expected: 401 });
+    assert.equal(revoked.error.code, "ACCESS_REVOKED");
+    const restrictedToken = (await login(fixture.waiterEmail)).accessToken;
+    await call("orders", { token: restrictedToken, method: "POST", body: { ...payload, idempotencyKey: randomUUID() }, expected: 403 });
+    assert.equal((await call("me", { token: restrictedToken })).permissions.pos, false);
     const disabled = (await call("staff", { token: managerToken })).staff.find(m => m.id === member.id);
     await call(`staff/${member.id}`, { token: managerToken, method: "PATCH", body: { permissions: fixture.rights, isActive: false, version: disabled.updatedAt } });
-    await call("me", { token: waiterToken, expected: 401 });
+    await call("me", { token: restrictedToken, expected: 401 });
     await db.restaurantUser.update({ where: { id: member.id }, data: { permissions: fixture.rights, isActive: true } });
     await call("staff", { token: managerToken, method: "POST", body: { name: "گارسون جدید", email: `new-${fixture.marker}@example.invalid`, password: fixture.password }, expected: 201 });
     const created = await login(`new-${fixture.marker}@example.invalid`); assert.deepEqual(created.permissions, { ...fixture.rights, exportCustomerContact: false });
