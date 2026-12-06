@@ -62,6 +62,8 @@ const categories: { id: string; label: string; items: DemoMenuItem[] }[] = [
 const allItems = categories.flatMap((category) => category.items);
 const formatNumber = (value: number) => value.toLocaleString("fa-IR");
 const money = (value: number) => `${formatNumber(value)} تومان`;
+const enamadCode = "vqglrTtpoxW0ZG4VswrcAdqYLAwHGhjE";
+const enamadQuery = new URLSearchParams({ id: "9104535", Code: enamadCode }).toString();
 
 const sectionLinks = [
   { href: "#features", label: "امکانات" },
@@ -336,6 +338,21 @@ export function LandingPage({
             <a href="#questions">پرسش‌ها</a>
             <Link href={isAuthenticated ? "/dashboard" : "/sign-in"}>{isAuthenticated ? "پنل مدیریت" : "ورود"}</Link>
           </nav>
+          <a
+            className={styles.footerSeal}
+            href={`https://trustseal.enamad.ir/?${enamadQuery}`}
+            referrerPolicy="origin"
+            rel="noopener"
+            target="_blank"
+          >
+            {/* eslint-disable-next-line @next/next/no-img-element -- The issuer receives the site's origin from the browser. */}
+            <img
+              {...{ code: enamadCode }}
+              alt="استعلام نماد اعتماد الکترونیکی سرویلا"
+              referrerPolicy="origin"
+              src={`https://trustseal.enamad.ir/logo.aspx?${enamadQuery}`}
+            />
+          </a>
         </div>
       </footer>
 
