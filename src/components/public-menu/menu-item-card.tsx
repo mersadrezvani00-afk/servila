@@ -60,7 +60,7 @@ export function MenuItemCard({
     >
       {item.imageUrl ? (
         <div
-          className={`relative shrink-0 overflow-hidden ${vertical ? "aspect-[16/10] w-full" : compact ? "size-16 sm:size-[4.5rem]" : "size-[4.5rem] sm:size-20"}`}
+          className={`relative shrink-0 self-center overflow-hidden ${vertical ? "aspect-[16/10] w-full" : compact ? "size-16 sm:size-[4.5rem]" : "size-[4.5rem] sm:size-20"}`}
           style={{
             borderRadius: vertical ? undefined : `min(${appearance.radius}, 0.625rem)`,
           }}

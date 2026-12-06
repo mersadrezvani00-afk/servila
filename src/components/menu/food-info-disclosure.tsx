@@ -1,3 +1,5 @@
+import { ChevronDown, Info } from "lucide-react";
+
 import type { FoodInfo } from "@/lib/menu-food-info";
 import { menuCopy } from "@/lib/guest-menu-copy";
 import type { MenuLanguage } from "@/lib/menu-translations";
@@ -24,8 +26,19 @@ export function FoodInfoDisclosure({ info, mutedColor, language = "fa", expanded
       {content}
     </div>
   ) : (
-    <details className="mt-2 text-xs leading-6">
-      <summary className="cursor-pointer font-semibold underline underline-offset-4">{copy("اطلاعات غذایی")}</summary>
+    <details className="group/food-info mt-2 text-xs leading-6">
+      <summary
+        className="inline-flex min-h-9 max-w-full cursor-pointer list-none items-center gap-1.5 rounded-full border px-2.5 py-1 font-semibold no-underline hover:brightness-95 focus-visible:outline-2 focus-visible:outline-offset-2 [&::-webkit-details-marker]:hidden"
+        style={{
+          backgroundColor: "var(--menu-field, transparent)",
+          borderColor: "var(--menu-border, var(--border))",
+          color: "var(--menu-price, currentColor)",
+        }}
+      >
+        <Info aria-hidden="true" className="size-3.5 shrink-0" />
+        {copy("اطلاعات غذایی")}
+        <ChevronDown aria-hidden="true" className="size-3 shrink-0 group-open/food-info:rotate-180" />
+      </summary>
       {content}
     </details>
   );

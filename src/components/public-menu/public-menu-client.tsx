@@ -14,6 +14,7 @@ import {
   Clock3,
   Coffee,
   Eye,
+  Info,
   Loader2,
   MapPin,
   MessageSquare,
@@ -522,8 +523,12 @@ export function PublicMenuClient({
   const showCart = canOrder || checkout !== null || orderState.success || cartNeedsReview;
   const showMobileCart = showCart && Boolean(cartCount > 0 || checkout || orderState.success || cartNeedsReview);
   const showFoodFilters = foodOptions.labels.size > 0 || foodOptions.absences.size > 0;
-  const hasOrderingHours = Boolean(restaurant.orderingHours?.length);
-  const hasContact = Boolean(restaurant.address || restaurant.phone || hasOrderingHours);
+  const { address, phone, orderingHours } = restaurant;
+  const hasOrderingHours = Boolean(orderingHours?.length);
+  const description = restaurant.description?.trim();
+  const descriptionBreak = description?.search(/\r?\n|[.!?؟](?=\s)/u) ?? -1;
+  const descriptionIntro = descriptionBreak < 0 ? description : description?.slice(0, descriptionBreak + 1).trimEnd();
+  const hasRestaurantInfo = Boolean(address || phone || hasOrderingHours || description);
   const orderingUnavailableReason = restaurant.orderingMode === "ORDER_ACTIVE" ? restaurant.orderingUnavailableReason : undefined;
   const showDraft = !orderState.success || cartCount > 0 || cartNeedsReview;
   const needsCheckoutDetails = Boolean(pendingCheckout && !pendingCheckout.fields &&
@@ -745,14 +750,22 @@ export function PublicMenuClient({
         </div>
       ) : null}
 
-      <header className={styles.masthead}>
-        {restaurant.coverUrl ? <img alt="" className={styles.cover} src={restaurant.coverUrl} /> : null}
+      <header className={styles.masthead} data-has-cover={Boolean(restaurant.coverUrl)}>
+        {restaurant.coverUrl ? (
+          <div aria-hidden="true" className={styles.coverLayer}>
+            <img alt="" className={styles.cover} src={restaurant.coverUrl} />
+          </div>
+        ) : null}
         <div className={`${styles.shell} ${styles.heroInner}`}>
-          <div className={styles.mastbar}>
+          <div className={styles.mastbar} dir="rtl">
             <div className={styles.brand}>
               {restaurant.logoUrl ? <img alt="" src={restaurant.logoUrl} /> : <UtensilsCrossed aria-hidden="true" className="size-4" />}
             </div>
-            <div className={styles.heroTools} data-has-extras={Boolean(restaurant.menuSecondaryLanguage || restaurant.customerAccountEnabled)}>
+            <div
+              className={styles.heroTools}
+              data-has-extras={Boolean(restaurant.menuSecondaryLanguage || restaurant.customerAccountEnabled)}
+              dir={menuLanguages[language].direction}
+            >
               {restaurant.menuSecondaryLanguage ? (
                 <MenuLanguageSelect secondary={restaurant.menuSecondaryLanguage} value={language} onChange={selectLanguage} style={fieldStyle} />
               ) : null}
@@ -777,17 +790,30 @@ export function PublicMenuClient({
             ) : canOrder ? (
               <span className={styles.heroChip}><Coffee aria-hidden="true" className="size-3" />{copy("سفارش بدون میز")}</span>
             ) : null}
-            <h1 className={styles.heroTitle} dir="auto">{restaurant.name}</h1>
-            {restaurant.description ? <p className={styles.heroDescription} dir="auto">{restaurant.description}</p> : null}
-            {hasContact ? (
-              <a className={styles.heroLink} href="#public-menu-info">
-                <MapPin aria-hidden="true" className="size-4" />
-                {copy(restaurant.address
-                  ? hasOrderingHours ? "نشانی و ساعت کار" : "نشانی رستوران"
-                  : hasOrderingHours ? "ساعات سفارش‌گیری" : "اطلاعات رستوران")}
-              </a>
-            ) : null}
+            <h1 className={styles.heroTitle}><bdi>{restaurant.name}</bdi></h1>
+            {descriptionIntro ? <p className={styles.heroDescription}><bdi>{descriptionIntro}</bdi></p> : null}
           </div>
+          {hasRestaurantInfo ? (
+            <div className={styles.heroMeta}>
+              {orderingHours?.length ? (
+                <RestaurantHeaderLink href="#public-menu-hours" icon={<Clock3 aria-hidden="true" className="size-4" />} label={copy("ساعات سفارش‌گیری")}>
+                  {orderingHours.length <= 2 ? <OrderingHours windows={orderingHours} language={language} /> : null}
+                </RestaurantHeaderLink>
+              ) : null}
+              {address ? (
+                <RestaurantHeaderLink href="#public-menu-address" icon={<MapPin aria-hidden="true" className="size-4" />} label={copy("نشانی رستوران")}>
+                  <bdi className={styles.heroAddress}>{address}</bdi>
+                </RestaurantHeaderLink>
+              ) : phone ? (
+                <RestaurantHeaderLink href="#public-menu-phone" icon={<Phone aria-hidden="true" className="size-4" />} label={copy("تلفن")}>
+                  <bdi dir="ltr">{phone}</bdi>
+                </RestaurantHeaderLink>
+              ) : null}
+              {!address && !phone && !hasOrderingHours ? (
+                <RestaurantHeaderLink href="#public-menu-info" icon={<Info aria-hidden="true" className="size-4" />} label={copy("اطلاعات رستوران")} />
+              ) : null}
+            </div>
+          ) : null}
         </div>
       </header>
 
@@ -1551,7 +1577,7 @@ export function PublicMenuClient({
       </div>
 
       <div className={`${styles.shell}${showMobileCart || effectiveTable ? " pb-28 lg:pb-16" : ""}`}>
-        {hasContact ? <RestaurantInfo restaurant={restaurant} language={language} /> : null}
+        {hasRestaurantInfo ? <RestaurantInfo restaurant={restaurant} language={language} /> : null}
         <footer className={styles.footer}>
           <div className="flex min-w-0 flex-wrap items-center gap-2">
             <span>{copy("منوی دیجیتال با")}</span>
@@ -1754,36 +1780,74 @@ function CategoryButton({
   );
 }
 
-function RestaurantInfo({ restaurant, language }: { restaurant: PublicRestaurantMenu; language: MenuLanguage }) {
-  const { address, orderingHours, phone } = restaurant;
+function RestaurantHeaderLink({ children, href, icon, label }: { children?: ReactNode; href: string; icon: ReactNode; label: string }) {
+  return (
+    <a className={styles.heroLink} href={href}>
+      <span className={styles.heroMetaIcon}>{icon}</span>
+      <div className={styles.heroMetaCopy}>
+        <strong>{label}</strong>
+        {children}
+      </div>
+    </a>
+  );
+}
+
+function OrderingHours({ windows, language }: { windows: NonNullable<PublicRestaurantMenu["orderingHours"]>; language: MenuLanguage }) {
   const { locale } = menuLanguages[language];
-  const copy = (message: string) => menuCopy(language, message);
   const weekday = new Intl.DateTimeFormat(locale, { weekday: "long", timeZone: "UTC" });
+  const dayList = new Intl.ListFormat(locale, { type: "conjunction" });
   const clock = new Intl.NumberFormat(locale, { minimumIntegerDigits: 2, useGrouping: false });
   const formatTime = (time: string) => time.replace(/\d{2}/g, digits => clock.format(Number(digits)));
 
   return (
+    <ul className={styles.orderingHours}>
+      {windows.map(({ days, start, end }, index) => {
+        const labels = days.map(day => weekday.format(new Date(Date.UTC(2024, 0, 7 + day))));
+        const consecutive = labels.length > 2 && days.slice(1).every((day, i) => day === (days[i] + 1) % 7);
+        const dayLabel = consecutive
+          ? `${labels[0]} ${menuCopy(language, "تا")} ${labels.at(-1)}`
+          : dayList.format(labels);
+        return (
+          <li key={`${start}-${end}-${index}`}>
+            <span>{dayLabel}</span>
+            <bdi dir="ltr" className="whitespace-nowrap">{formatTime(start)}–{formatTime(end)}</bdi>
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
+function RestaurantInfo({ restaurant, language }: { restaurant: PublicRestaurantMenu; language: MenuLanguage }) {
+  const { address, description, orderingHours, phone } = restaurant;
+  const copy = (message: string) => menuCopy(language, message);
+
+  return (
     <section aria-labelledby="public-menu-info-title" className={styles.contact} id="public-menu-info" tabIndex={-1}>
       <h2 className="text-sm font-extrabold" id="public-menu-info-title">{copy("اطلاعات رستوران")}</h2>
-      <dl className={styles.contactList}>
-        {orderingHours?.length ? (
-          <div>
-            <dt><Clock3 aria-hidden="true" className="size-4" />{copy("ساعات سفارش‌گیری")}</dt>
-            <dd>
-              <ul>
-                {orderingHours.map(({ days, start, end }, index) => (
-                  <li className="flex flex-wrap gap-x-2" key={`${start}-${end}-${index}`}>
-                    <span>{days.map(day => weekday.format(new Date(Date.UTC(2024, 0, 7 + day)))).join(language === "en" ? ", " : "، ")}</span>
-                    <bdi dir="ltr" className="whitespace-nowrap">{formatTime(start)}–{formatTime(end)}</bdi>
-                  </li>
-                ))}
-              </ul>
-            </dd>
-          </div>
-        ) : null}
-        {address ? <div><dt><MapPin aria-hidden="true" className="size-4" />{copy("نشانی رستوران")}</dt><dd><bdi>{address}</bdi></dd></div> : null}
-        {phone ? <div><dt><Phone aria-hidden="true" className="size-4" />{copy("تلفن")}</dt><dd><bdi dir="ltr">{phone}</bdi></dd></div> : null}
-      </dl>
+      {description ? <p className={styles.contactDescription} dir="auto">{description}</p> : null}
+      {address || phone || orderingHours?.length ? (
+        <dl className={styles.contactList}>
+          {orderingHours?.length ? (
+            <div className={styles.contactTarget} id="public-menu-hours" tabIndex={-1}>
+              <dt><Clock3 aria-hidden="true" className="size-4" />{copy("ساعات سفارش‌گیری")}</dt>
+              <dd><OrderingHours windows={orderingHours} language={language} /></dd>
+            </div>
+          ) : null}
+          {address ? (
+            <div className={styles.contactTarget} id="public-menu-address" tabIndex={-1}>
+              <dt><MapPin aria-hidden="true" className="size-4" />{copy("نشانی رستوران")}</dt>
+              <dd><bdi>{address}</bdi></dd>
+            </div>
+          ) : null}
+          {phone ? (
+            <div className={styles.contactTarget} id="public-menu-phone" tabIndex={-1}>
+              <dt><Phone aria-hidden="true" className="size-4" />{copy("تلفن")}</dt>
+              <dd><bdi dir="ltr">{phone}</bdi></dd>
+            </div>
+          ) : null}
+        </dl>
+      ) : null}
     </section>
   );
 }

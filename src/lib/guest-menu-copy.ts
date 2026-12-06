@@ -20,6 +20,7 @@ const phrases: Record<string, [english: string, arabic: string]> = {
   "نشانی رستوران": ["Restaurant address", "عنوان المطعم"],
   "نشانی و ساعت کار": ["Address and hours", "العنوان وساعات العمل"],
   "ساعات سفارش‌گیری": ["Ordering hours", "ساعات استقبال الطلبات"],
+  "تا": ["to", "إلى"],
   "تلفن": ["Phone", "الهاتف"],
   "منوی دیجیتال با": ["Digital menu by", "قائمة رقمية من"],
   "بالای منو": ["Back to top", "العودة إلى أعلى القائمة"],
