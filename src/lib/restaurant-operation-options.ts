@@ -7,7 +7,7 @@ export const restaurantOperationsSchema = z.object({
   pausedUntil: z.string().datetime().nullable(), pauseReason: z.string().trim().max(160), maxActiveOrders: z.number().int().min(1).max(1000).nullable(),
   itemWindows: z.array(z.object({ itemId: z.string().cuid(), windows: z.array(windowSchema).min(1).max(14) }).strict()).max(500),
   menuWindows: z.array(windowSchema).max(28),
-  deliveryZones: z.array(z.object({ id: z.string().uuid(), name: z.string().trim().min(1).max(80), feeInCents: z.number().int().min(0).max(100_000_000), minOrderInCents: z.number().int().min(0).max(100_000_000), etaMinutes: z.number().int().min(5).max(240), postalPrefixes: z.array(z.string().regex(/^\d{2,10}$/)).max(30), enabled: z.boolean() }).strict()).max(30),
+  deliveryZones: z.array(z.object({ id: z.guid(), name: z.string().trim().min(1).max(80), feeInCents: z.number().int().min(0).max(100_000_000), minOrderInCents: z.number().int().min(0).max(100_000_000), etaMinutes: z.number().int().min(5).max(240), postalPrefixes: z.array(z.string().regex(/^\d{2,10}$/)).max(30), enabled: z.boolean() }).strict()).max(30),
 }).strict().superRefine((settings, ctx) => {
   if (new Set(settings.itemWindows.map(row => row.itemId)).size !== settings.itemWindows.length || new Set(settings.deliveryZones.map(row => row.id)).size !== settings.deliveryZones.length) ctx.addIssue({ code: "custom", message: "آیتم یا محدودهٔ تکراری مجاز نیست." });
 });

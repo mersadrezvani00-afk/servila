@@ -53,7 +53,7 @@ const posOrderSchema = z
       .min(1)
       .max(80)
       .regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/i),
-    idempotencyKey: z.string().uuid(),
+    idempotencyKey: z.guid(),
     tableId: z.union([z.literal(""), z.string().cuid()]),
     customerName: z.string().trim().max(80),
     customerRewardId: z.union([z.literal(""), z.string().cuid()]).default(""),
@@ -62,7 +62,7 @@ const posOrderSchema = z
     note: z.string().trim().max(500),
     fulfillmentType: z.enum(["DINE_IN", "TAKEAWAY", "DELIVERY"]),
     deliveryAddress: z.string().trim().max(300),
-    deliveryZoneId: z.string().uuid().or(z.literal("")).default(""),
+    deliveryZoneId: z.guid().or(z.literal("")).default(""),
     deliveryPostalCode: z.string().regex(/^(?:|\d{10})$/).default(""),
     paymentMethod: z.enum(posPaymentMethods),
     cart: z.array(cartLineSchema).min(1).max(50),

@@ -75,7 +75,7 @@ const orderIdentitySchema = z.object({
     .min(1)
     .max(80)
     .regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/i),
-  idempotencyKey: z.string().trim().uuid(),
+  idempotencyKey: z.string().trim().pipe(z.guid()),
 });
 
 const checkoutScopeSchema = orderIdentitySchema.extend({
@@ -98,7 +98,7 @@ const publicOrderSchema = checkoutScopeSchema.extend({
   note: z.string().trim().max(500).optional(),
   paymentMethod: z.enum(["CASH", "ONLINE"]).default("CASH"),
   deliveryAddress: z.string().trim().max(300).optional(),
-  deliveryZoneId: z.string().uuid().or(z.literal("")).default(""),
+  deliveryZoneId: z.guid().or(z.literal("")).default(""),
   deliveryPostalCode: z.string().regex(/^(?:|\d{10})$/).default(""),
   cart: z.array(modifierCartLineSchema).min(1).max(50),
 });
@@ -556,7 +556,7 @@ export async function createTableOrder(
   }
   const { restaurantSlug, tableCode, tableSessionId, fulfillmentType } = parsedInput.data;
   const ip = clientIpFromHeaders(await headers());
-  const guestId = z.string().uuid().safeParse(toString(formData.get("guestId")));
+  const guestId = z.guid().safeParse(toString(formData.get("guestId")));
   const tableOrder = fulfillmentType === "DINE_IN" && tableCode && tableSessionId;
   const session = tableOrder ? `table:${tableSessionId}`
     : guestId.success ? `guest:${guestId.data.toLowerCase()}` : ip === "unknown" ? `order:${parsedInput.data.idempotencyKey}` : `ip:${ip}`;

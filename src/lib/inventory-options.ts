@@ -3,7 +3,7 @@ import { normalizeTimeZone } from "./timezone";
 export const INVENTORY_UNITS = { UNIT: "عدد", KG: "کیلوگرم", LITER: "لیتر" } as const;
 export const quantityMilliSchema = z.number().int().positive().max(2_147_483_647);
 const entry = z.object({ resourceId: z.string().cuid(), quantityMilli: quantityMilliSchema }).strict();
-export const inventoryRecipeSchema = z.object({ base: z.array(entry).max(20), options: z.array(z.object({ optionId: z.string().uuid(), entries: z.array(entry).min(1).max(20) }).strict()).max(160) }).strict().superRefine((recipe, context) => {
+export const inventoryRecipeSchema = z.object({ base: z.array(entry).max(20), options: z.array(z.object({ optionId: z.guid(), entries: z.array(entry).min(1).max(20) }).strict()).max(160) }).strict().superRefine((recipe, context) => {
   const lists = [recipe.base, ...recipe.options.map(option => option.entries)];
   if (lists.some(list => new Set(list.map(entry => entry.resourceId)).size !== list.length) || new Set(recipe.options.map(option => option.optionId)).size !== recipe.options.length) context.addIssue({ code: "custom", message: "منبع یا گزینهٔ تکراری در دستور مصرف مجاز نیست." });
 });

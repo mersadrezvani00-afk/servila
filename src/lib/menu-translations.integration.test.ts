@@ -61,7 +61,10 @@ test("tenant owner approval, plan and platform gates, shared checkout and locale
       description: "توضیح فارسی", priceInCents: 120_000, modifierGroups: groups,
       inventoryRecipe: { base: [], options: [{ optionId, entries: [{ resourceId: stock.id, quantityMilli: 1000 }] }] } } });
     const fallback = await prisma.menuItem.create({ data: { restaurantId, categoryId: category.id, slug: "fallback", name: "نوشیدنی آزمایشی", priceInCents: 10_000 } });
-    const authCookie = async (id: string) => `authjs.session-token=${await jwt.encode({ secret, salt: "authjs.session-token", token: { id } })}`;
+    const sessionCookie = "mizino.session-token";
+    const authCookie = async (id: string) => `${sessionCookie}=${await jwt.encode({
+      secret, salt: sessionCookie, token: { id, role: "USER", sessionVersion: 0 },
+    })}`;
     const ownerCookie = await authCookie(owner.id), staffCookie = await authCookie(staff.id);
     let calls = 0;
     async function request<T>(path: string, action: () => T | Promise<T>, cookie = "") {

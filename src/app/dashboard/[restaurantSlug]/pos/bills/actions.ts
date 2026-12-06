@@ -36,7 +36,7 @@ export async function managePosBill(form: FormData): Promise<ActionResult> {
         if (!order?.currency) throw new AppError({ code: "ORD_230", module: "order", severity: "LOW", status: 409, message: "واحد پول صورتحساب نیازمند بررسی است." });
         const amount = parseShiftMoney(form.get("amount"), order.currency);
         if (!amount) throw new Error("INVALID_AMOUNT");
-        const requestId = z.string().uuid().parse(form.get("requestId")), method = z.enum(["CASH", "CARD"]).parse(form.get("method"));
+        const requestId = z.guid().parse(form.get("requestId")), method = z.enum(["CASH", "CARD"]).parse(form.get("method"));
         const result = await collectPosBill(tx, { ...common, amountInCents: amount, method, requestId, partId: String(form.get("partId") ?? "") || undefined });
         return { kind: "collect" as const, result };
       } else if (op === "split") await splitPosBill(tx, { ...common, parts: billSplitSchema.parse(JSON.parse(String(form.get("parts")))) });

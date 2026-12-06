@@ -25,7 +25,7 @@ function requireSuccess<T>(result: ActionResult<T>) {
 }
 
 const orderSchema = z.object({
-  idempotencyKey: z.string().uuid(), tableId: z.string().cuid().or(z.literal("")),
+  idempotencyKey: z.guid(), tableId: z.string().cuid().or(z.literal("")),
   cart: modifierCartSchema, note: z.string().trim().max(500).default(""),
   customerName: z.string().trim().max(80).default(""), customerPhone: z.string().trim().max(20).default(""),
 }).strict();
@@ -61,7 +61,7 @@ export async function changeAppOrderStatus(identity: StaffIdentity, orderId: str
 
 export async function collectAppPayment(identity: StaffIdentity, orderId: string, input: unknown) {
   requireAppPermission(identity, "payments");
-  const data = z.object({ idempotencyKey: z.string().uuid(), method: z.enum(["CASH", "CARD"]),
+  const data = z.object({ idempotencyKey: z.guid(), method: z.enum(["CASH", "CARD"]),
     amountInCents: z.number().int().positive().max(2_147_483_647).optional() }).strict().parse(input);
   z.string().cuid().parse(orderId);
   const result = await withPosCollectionTransaction(async tx => {

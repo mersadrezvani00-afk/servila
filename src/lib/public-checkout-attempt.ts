@@ -3,7 +3,7 @@ import { z } from "zod";
 import { modifierCartLineSchema } from "@/lib/menu-modifiers";
 
 const checkoutContextSchema = z.object({
-  idempotencyKey: z.string().uuid(),
+  idempotencyKey: z.guid(),
   tableCode: z.string(),
   tableSessionId: z.string(),
   fulfillmentType: z.enum(["DINE_IN", "TAKEAWAY", "DELIVERY"]),

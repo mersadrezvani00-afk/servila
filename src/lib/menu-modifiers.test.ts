@@ -31,6 +31,13 @@ test("legacy items and old cart contract retain base price and no notes", () => 
   assert.equal(resolveModifiers(100_000, null).summary, "");
   assert.deepEqual(modifierCartSchema.parse([{ id: itemId, quantity: 2 }])[0].selections, []);
 });
+test("saved modifier identifiers in the legacy GUID format still resolve", () => {
+  const groupId = "11111111-1111-1111-1111-111111111111";
+  const optionId = "22222222-2222-2222-2222-222222222222";
+  const group = { ...groups[0], id: groupId, options: [{ ...groups[0].options[1], id: optionId }] };
+  const result = resolveModifiers(100_000, [group], [choose(groupId, optionId)]);
+  assert.equal(result.unitPriceInCents, 150_000);
+});
 test("required size cannot be bypassed and optional additions can be omitted", () => {
   assert.throws(() => resolveModifiers(100_000, groups, []), /سایز/);
   assert.equal(resolveModifiers(100_000, groups, [choose(size, small)]).unitPriceInCents, 100_000);

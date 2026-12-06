@@ -8,7 +8,7 @@ export const MAX_ORDER_AMOUNT = 2_147_483_647;
 
 const moneySchema = z.number().int().min(0).max(MAX_ITEM_PRICE);
 const modifierOptionSchema = z.object({
-  id: z.string().uuid(),
+  id: z.guid(),
   name: z.string().trim().min(1).max(80),
   priceInCents: moneySchema,
   isAvailable: z.boolean(),
@@ -16,7 +16,7 @@ const modifierOptionSchema = z.object({
 }).strict();
 
 export const modifierGroupsSchema = z.array(z.object({
-  id: z.string().uuid(),
+  id: z.guid(),
   name: z.string().trim().min(1).max(80),
   minSelections: z.number().int().min(0).max(MAX_MODIFIER_OPTIONS),
   maxSelections: z.number().int().min(1).max(MAX_MODIFIER_OPTIONS),
@@ -50,8 +50,8 @@ export type ModifierSnapshot = {
 };
 
 const selectionsSchema = z.array(z.object({
-  groupId: z.string().uuid(),
-  optionId: z.string().uuid(),
+  groupId: z.guid(),
+  optionId: z.guid(),
 }).strict()).max(MAX_MODIFIER_GROUPS * MAX_MODIFIER_OPTIONS);
 
 // Optional additions preserve the old { id, quantity } cart contract.

@@ -17,13 +17,13 @@ export function secondaryMenuLanguage(value: unknown): SecondaryMenuLanguage | u
 
 const groupSchema = z.object({
   name: z.string().optional(),
-  options: z.record(z.string().uuid(), z.string()).optional(),
+  options: z.record(z.guid(), z.string()).optional(),
 });
 
 const textsSchema = z.object({
   name: z.string().optional(),
   description: z.string().optional(),
-  groups: z.record(z.string().uuid(), groupSchema).optional(),
+  groups: z.record(z.guid(), groupSchema).optional(),
 });
 
 const stateSchema = z.object({

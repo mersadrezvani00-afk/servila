@@ -121,7 +121,7 @@ export const adminSubscriptionFormSchema = z.object({
 
 export const adminPaymentFormSchema = z.object({
   id: z.string().trim().optional().default(""),
-  restaurantId: z.string().trim().min(1).optional().default(""),
+  restaurantId: z.string().trim().min(1),
   subscriptionId: z.string().trim().optional().default(""),
   orderId: z.string().trim().optional().default(""),
   amountInCents: z.number().int().nonnegative().optional().default(0),

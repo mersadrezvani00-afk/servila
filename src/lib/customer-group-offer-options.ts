@@ -14,8 +14,8 @@ const offerSchema = z.object({
   if (value.enabled && (!value.title || !value.couponId)) ctx.addIssue({ code: "custom", message: "عنوان و کد تخفیف پیشنهاد فعال الزامی است" });
 });
 export const customerGroupOffersSchema = z.object({
-  new: offerSchema.default({}), dormant: offerSchema.default({}),
-  vip: offerSchema.default({}), unused: offerSchema.default({}),
+  new: offerSchema.prefault({}), dormant: offerSchema.prefault({}),
+  vip: offerSchema.prefault({}), unused: offerSchema.prefault({}),
 });
 export type CustomerGroupOfferSettings = z.infer<typeof customerGroupOffersSchema>;
 

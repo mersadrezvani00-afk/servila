@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
+import { adminPaymentFormSchema } from "./admin/schemas";
 import { paymentGatewayCallbackUrl, paymentResultAccessToken, verifyPaymentResultAccess, verifyPaymentReturn } from "./payments/payment-links";
 import { clientIpFromHeaders } from "./rate-limit";
 import { staffPermissions } from "./staff-permission-options";
@@ -59,4 +60,11 @@ test("legacy staff permissions do not grant customer contact export and kitchen 
 test("changing the session version invalidates old staff-app credentials", () => {
   assert.equal(credentialStamp("fixture-hash"), credentialStamp("fixture-hash", 0));
   assert.notEqual(credentialStamp("fixture-hash", 0), credentialStamp("fixture-hash", 1));
+});
+
+test("manually recording a payment always requires a restaurant", () => {
+  const payment = { currency: "TOMAN", status: "SUCCEEDED", provider: "CASH", amountInCents: 80_000 };
+  assert.equal(adminPaymentFormSchema.safeParse(payment).success, false);
+  assert.equal(adminPaymentFormSchema.safeParse({ ...payment, restaurantId: " " }).success, false);
+  assert.equal(adminPaymentFormSchema.parse({ ...payment, restaurantId: " restaurant-id " }).restaurantId, "restaurant-id");
 });
