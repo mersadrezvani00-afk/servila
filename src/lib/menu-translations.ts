@@ -15,6 +15,12 @@ export function secondaryMenuLanguage(value: unknown): SecondaryMenuLanguage | u
   return secondaryMenuLanguages.find(language => language === value);
 }
 
+export function enabledMenuLanguages(languages: readonly string[] | undefined, legacy: unknown): SecondaryMenuLanguage[] {
+  const enabled = secondaryMenuLanguages.filter(language => languages?.includes(language));
+  const fallback = secondaryMenuLanguage(legacy);
+  return enabled.length ? enabled : fallback ? [fallback] : [];
+}
+
 const groupSchema = z.object({
   name: z.string().optional(),
   options: z.record(z.guid(), z.string()).optional(),
@@ -28,6 +34,7 @@ const textsSchema = z.object({
 
 const stateSchema = z.object({
   draft: textsSchema,
+  draftSource: textsSchema.optional(),
   published: z.object({ texts: textsSchema, source: textsSchema }).nullable(),
 });
 
@@ -61,7 +68,20 @@ export function sourceMenuTexts({ name, description, modifierGroups }: {
 export function approvedMenuTexts(
   value: unknown, language: SecondaryMenuLanguage, current: MenuTranslationTexts,
 ): MenuTranslationTexts | undefined {
-  const saved = readMenuTranslations(value)[language]?.published;
+  return matchingMenuTexts(readMenuTranslations(value)[language]?.published, current);
+}
+
+export function publishedMenuTextsByLanguage(value: unknown, languages: readonly SecondaryMenuLanguage[], source: MenuTranslationTexts) {
+  const states = readMenuTranslations(value);
+  const published: Partial<Record<SecondaryMenuLanguage, MenuTranslationTexts>> = {};
+  for (const language of languages) {
+    const translation = matchingMenuTexts(states[language]?.published, source);
+    if (translation) published[language] = translation;
+  }
+  return published;
+}
+
+export function matchingMenuTexts(saved: { texts: MenuTranslationTexts; source: MenuTranslationTexts } | null | undefined, current: MenuTranslationTexts): MenuTranslationTexts | undefined {
   if (!saved) return undefined;
   const { texts, source } = saved;
   const name = current.name === source.name ? texts.name : undefined;
@@ -77,5 +97,33 @@ export function approvedMenuTexts(
   }
   if (!name && !description && !Object.keys(groups).length) return undefined;
   return { ...(name ? { name } : {}), ...(description ? { description } : {}), ...(Object.keys(groups).length ? { groups } : {}) };
+}
+
+export function menuTextFields(texts: MenuTranslationTexts | undefined) {
+  if (!texts) return {};
+  const entries: [string, string][] = [];
+  if (texts.name) entries.push(["name", texts.name]);
+  if (texts.description) entries.push(["description", texts.description]);
+  for (const [id, group] of Object.entries(texts.groups ?? {})) {
+    if (group.name) entries.push([`group-${id}`, group.name]);
+    for (const [option, text] of Object.entries(group.options ?? {})) {
+      if (text) entries.push([`group-${id}/option-${option}`, text]);
+    }
+  }
+  return Object.fromEntries(entries);
+}
+
+export function menuTranslationCoverage(state: MenuTranslationState | undefined, current: MenuTranslationTexts) {
+  const fields = menuTextFields(current);
+  const active = menuTextFields(matchingMenuTexts(state?.published, current));
+  const oldSource = menuTextFields(state?.published?.source);
+  const oldTranslation = menuTextFields(state?.published?.texts);
+  const staleFields = Object.keys(oldTranslation).filter(key => (key === "description" || Boolean(fields[key])) && fields[key] !== oldSource[key]);
+  return {
+    total: Object.keys(fields).length,
+    approved: Object.keys(active).filter(key => Boolean(fields[key])).length,
+    stale: staleFields.length,
+    staleFields,
+  };
 }
 

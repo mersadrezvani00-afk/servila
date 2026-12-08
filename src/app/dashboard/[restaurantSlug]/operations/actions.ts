@@ -44,15 +44,19 @@ export async function assignDelivery(form: FormData): Promise<ActionResult> {
       if (data.data.status !== "WAITING" && !data.data.courierId) throw new Error("COURIER_REQUIRED");
       if (["OUT_FOR_DELIVERY", "DELIVERED"].includes(data.data.status) && !["READY", "COMPLETED"].includes(order.status)) throw new Error("NOT_READY");
       if (data.data.courierId && !await tx.restaurantUser.findFirst({ where: { restaurantId: access.restaurant.id, userId: data.data.courierId, isActive: true, user: { isActive: true } } })) throw new Error("INVALID_COURIER");
+      const reassigned = order.courierUserId !== data.data.courierId;
+      const continuing = order.deliveryStatus === "OUT_FOR_DELIVERY" && !reassigned;
       const changed = await tx.order.updateMany({
         where: { restaurantId: access.restaurant.id, id: order.id, updatedAt: new Date(data.data.version) },
         data: {
           courierUserId: data.data.status === "WAITING" ? null : data.data.courierId,
           deliveryStatus: data.data.status,
+          courierStartedAt: data.data.status === "OUT_FOR_DELIVERY" ? (continuing ? order.courierStartedAt ?? new Date() : new Date()) : order.courierStartedAt,
           ...(data.data.status === "DELIVERED" ? { fulfilledAt: new Date() } : {}),
         },
       });
       if (changed.count !== 1) throw new Error("STALE_ORDER");
+      if (data.data.status !== "OUT_FOR_DELIVERY" || reassigned) await tx.courierPosition.deleteMany({ where: { restaurantId: access.restaurant.id, orderId: order.id } });
       await tx.auditLog.create({ data: { restaurantId: access.restaurant.id, actorUserId: access.user.id, action: "delivery.updated", entityType: "Order", entityId: order.id, metadata: { from: order.deliveryStatus, status: data.data.status, courierId: data.data.courierId } } });
     }, { isolationLevel: "Serializable" });
     return { success: true, message: "مسئول و وضعیت ارسال به‌روز شد." };

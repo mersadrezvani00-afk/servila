@@ -13,7 +13,7 @@ const checkoutContextSchema = z.object({
 const pendingCheckoutMarkerSchema = checkoutContextSchema.extend({
   status: z.literal("pending"),
   cartStorageKey: z.string().startsWith("menu-cart:"),
-  paymentMethod: z.enum(["CASH", "ONLINE"]),
+  paymentMethod: z.enum(["CASH", "ONLINE", "WALLET"]),
   cart: z.array(modifierCartLineSchema.extend({
     key: z.string(),
     name: z.string(),
@@ -30,6 +30,7 @@ const checkoutFieldsSchema = z.object({
   deliveryAddress: z.string(),
   deliveryZoneId: z.string(),
   deliveryPostalCode: z.string(),
+  deliveryPoint: z.string().max(150).optional(),
 });
 
 const checkoutRecordSchema = z.discriminatedUnion("status", [
@@ -127,7 +128,7 @@ export function publicCheckoutForm(checkout: PendingCheckout, restaurantSlug: st
   form.set("fulfillmentType", checkout.fulfillmentType);
   if (checkout.takeawaySlotId) form.set("takeawaySlotId", checkout.takeawaySlotId);
   form.set("paymentMethod", checkout.paymentMethod);
-  for (const [name, value] of Object.entries(fields)) form.set(name, value);
+  for (const [name, value] of Object.entries(fields)) if (value !== undefined) form.set(name, value);
   form.set("cart", JSON.stringify(checkout.cart.map(line => ({
     id: line.id,
     quantity: line.quantity,

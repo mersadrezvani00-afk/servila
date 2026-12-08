@@ -199,6 +199,10 @@ export async function getManagementOrders(restaurantSlug: string, filters: Manag
         createdAt: true,
         updatedAt: true,
         table: { select: { id: true, name: true, code: true } },
+        _count: access.role !== "KITCHEN_STAFF" ? { select: {
+          messages: { where: { sender: "GUEST", staffReadAt: null } },
+          changeRequests: { where: { status: { in: ["REQUESTED", "REFUND_REVIEW"] } } },
+        } } : false,
         items: {
           orderBy: { createdAt: "asc" },
           select: {
@@ -222,7 +226,8 @@ export async function getManagementOrders(restaurantSlug: string, filters: Manag
 
   return {
     restaurant,
-    orders,
+    orders: orders.map(({ _count, ...order }) => ({ ...order, unreadMessages: _count?.messages ?? 0, needsChangeReview: Boolean(_count?.changeRequests) })),
+    canReadConversations: access.role !== "KITCHEN_STAFF",
     pagination: {
       page,
       pageSize,

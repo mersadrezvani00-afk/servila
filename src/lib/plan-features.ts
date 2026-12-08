@@ -1,3 +1,4 @@
+import { planEntitlementWhere } from "@/lib/subscriptions";
 import type { PrismaClient } from "@prisma/client";
 import { unstable_noStore as noStore } from "next/cache";
 
@@ -87,8 +88,6 @@ const FEATURE_CONFIG = {
   }
 >;
 
-const ACTIVE_PLAN_STATUSES = ["TRIALING", "ACTIVE", "PAST_DUE"] as const;
-
 export const PLAN_FEATURE_DISABLED_CODE = "SUB_403";
 
 export const PLAN_UPGRADE_REQUIRED_MESSAGE =
@@ -113,7 +112,7 @@ export async function getRestaurantPlanFeatureState(
   const subscription = await prismaClient.subscription.findFirst({
     where: {
       restaurantId,
-      status: { in: [...ACTIVE_PLAN_STATUSES] },
+      ...planEntitlementWhere(),
     },
     orderBy: { createdAt: "desc" },
     select: {

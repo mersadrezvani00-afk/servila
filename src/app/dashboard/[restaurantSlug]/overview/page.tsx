@@ -120,7 +120,7 @@ export default async function RestaurantOverviewPage({ params }: { params: Promi
           </ul>
         </DashboardDetails>
       ) : null}
-      <DashboardDetails title={launch.next ? "راه‌اندازی رستوران · " + launch.next.label : "راه‌اندازی رستوران"}><RestaurantLaunchCard progress={launch} /></DashboardDetails>
+      <DashboardDetails title={launch.next ? "راه‌اندازی رستوران · " + launch.next.label : "راه‌اندازی رستوران"}><RestaurantLaunchCard progress={launch} requestHref={base + "/launch-request"} /></DashboardDetails>
       <DashboardDetails title="تغییرات اخیر منو">
         {recentMenuItems.length ? (
           <ul className="divide-y">

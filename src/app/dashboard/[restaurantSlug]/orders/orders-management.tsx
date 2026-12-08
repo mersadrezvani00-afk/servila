@@ -22,6 +22,7 @@ import { formatTakeawayWindow } from "@/lib/takeaway-options";
 
 type OrdersManagementProps = {
   permissions?: { cancelOrders: boolean; exports: boolean; payments?: boolean; exportCustomerContact?: boolean };
+  canReadConversations: boolean;
   restaurant: DashboardOrderRestaurant & {
     tables: Array<{ id: string; name: string; code: string }>;
   };
@@ -52,7 +53,7 @@ const managementStatuses = [
   { value: "cancelled", label: "لغوشده" },
 ];
 
-export function OrdersManagement({ restaurant, orders, pagination, filters, permissions }: OrdersManagementProps) {
+export function OrdersManagement({ restaurant, orders, pagination, filters, permissions, canReadConversations }: OrdersManagementProps) {
   const [selectedOrderId, setSelectedOrderId] = useState<string | null>(null);
   const [selectedOrderIds, setSelectedOrderIds] = useState<Set<string>>(new Set());
   const [isPending, startTransition] = useTransition();
@@ -233,6 +234,14 @@ export function OrdersManagement({ restaurant, orders, pagination, filters, perm
                             <Eye className="size-4" />
                             مشاهده
                           </Button>
+                          {canReadConversations ? <Button asChild size="sm" variant={order.unreadMessages ? "default" : "outline"}>
+                            <Link href={`/dashboard/${restaurant.slug}/orders/${order.id}/conversation`}>
+                              {order.unreadMessages ? `${order.unreadMessages.toLocaleString("fa-IR")} پیام خوانده‌نشده` : "گفت‌وگو"}
+                            </Link>
+                          </Button> : null}
+                          {canReadConversations && order.needsChangeReview ? <Button asChild size="sm" variant="outline">
+                            <Link href={`/dashboard/${restaurant.slug}/orders/${order.id}/conversation`}>درخواست اصلاح</Link>
+                          </Button> : null}
                           <PrintOrderButton label="چاپ کامل" order={order} restaurant={restaurant} template="full" />
                           <PrintOrderButton label="تیکت آشپزخانه" order={order} restaurant={restaurant} template="kitchen" />
                           {permissions?.cancelOrders !== false && canCancelFromManagement(order.status) ? (

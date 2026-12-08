@@ -62,6 +62,12 @@ Pass `--recover` only when intentionally revoking that admin's existing passkeys
 
 Set the `REGISTRATION_SMTP_*` and `REGISTRATION_EMAIL_FROM` values to enable new public registrations. The email code expires after ten minutes. For IP-based limits, set `TRUSTED_PROXY_SECRET` to a random secret at least 32 characters long. The trusted edge must overwrite `X-Servila-Client-IP` with the verified client IP and `X-Servila-Proxy-Proof` with that secret. Keep both the proof and any payment link credentials out of request logs. Account throttling is stored in PostgreSQL and also applies when a trusted IP is unavailable.
 
+## Custom menu domains
+
+Set `MENU_DOMAIN_TARGET` to the shared ingress hostname when it differs from `APP_URL` or `AUTH_URL`. The owner registers the domain in Settings, adds the TXT record shown in the dashboard, and points the domain at that ingress. Add the hostname to the hosting account, attach it to the Servila application, and provision a trusted HTTPS certificate. The proxy must preserve `Host` and forward the original HTTPS scheme. When a platform hostname is configured, registered domains and the configured platform hostnames are the accepted entry points.
+
+The dashboard's connection check verifies DNS ownership, the destination addresses, and the Servila proof over HTTPS. It uses the verified hostname for certificate validation. The restaurant's original menu URL and table QR codes continue to work after disconnecting the custom domain.
+
 ## Project structure
 
 ```text

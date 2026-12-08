@@ -10,6 +10,11 @@ import { prisma } from "@/lib/prisma";
 import { AppError } from "@/lib/errors";
 import { modifierCartLineSchema } from "@/lib/menu-modifiers";
 import { priceModifierOrder } from "@/lib/menu-modifier-orders";
+import { activeMenuVisit } from "@/lib/menu-analytics";
+import { walletEntry } from "@/lib/customer-wallet";
+import { parseDeliveryPoint } from "@/lib/delivery-geo";
+import { activeKiosk, kioskPaymentChoices } from "@/lib/restaurant-kiosk";
+import { paymentProviderIsConfigured } from "@/lib/payments/provider-registry";
 import { reserveOrderInventory } from "@/lib/inventory";
 import { assertOrderOperations, operationError } from "@/lib/restaurant-operations";
 import { quoteDelivery } from "@/lib/restaurant-operation-options";
@@ -30,6 +35,8 @@ import { checkoutPhoneFormatMessage, checkoutPhoneRequiredMessage, isCheckoutPho
 import { normalizeCustomerPhone } from "@/lib/loyalty";
 import { onlineOrderDeadline, onlineOrderWindowEnded } from "@/lib/payments/order-hold";
 import type { CheckoutContext } from "@/lib/public-checkout-attempt";
+import { restaurantDomainScopeHeader } from "@/lib/restaurant-domain";
+import { namedMenuAvailable } from "@/lib/restaurant-menus";
 
 export type CreateTableOrderState = {
   success: boolean;
@@ -37,9 +44,10 @@ export type CreateTableOrderState = {
   data?: {
     orderId: string;
     orderNumber: number;
-    paymentMethod: "CASH" | "ONLINE";
+    paymentMethod: "CASH" | "ONLINE" | "WALLET";
     paymentRequired?: boolean;
     canStartOnlinePayment?: boolean;
+    onlinePaymentExpired?: boolean;
     tableName: string;
     tableSessionId?: string | null;
     trackingHref?: string | null;
@@ -86,6 +94,8 @@ const checkoutScopeSchema = orderIdentitySchema.extend({
 });
 
 const publicOrderSchema = checkoutScopeSchema.extend({
+  catalogId: z.string().cuid().optional(),
+  kioskId: z.uuid().optional(),
   customerName: z.string().trim().max(80).optional(),
   customerRewardId: z.union([z.literal(""), z.string().cuid()]).default(""),
   customerPhone: z
@@ -96,10 +106,11 @@ const publicOrderSchema = checkoutScopeSchema.extend({
     .transform(toLatinDigits)
     .optional(),
   note: z.string().trim().max(500).optional(),
-  paymentMethod: z.enum(["CASH", "ONLINE"]).default("CASH"),
+  paymentMethod: z.enum(["CASH", "ONLINE", "WALLET"]).default("CASH"),
   deliveryAddress: z.string().trim().max(300).optional(),
   deliveryZoneId: z.guid().or(z.literal("")).default(""),
   deliveryPostalCode: z.string().regex(/^(?:|\d{10})$/).default(""),
+  deliveryPoint: z.string().max(150).refine(point => Boolean(parseDeliveryPoint(point))).optional(),
   cart: z.array(modifierCartLineSchema).min(1).max(50),
 });
 
@@ -121,13 +132,14 @@ function checkoutFingerprint(input: PublicOrderInput) {
 const existingOrderSelect = {
   id: true, restaurantId: true, tableId: true, tableSessionId: true, status: true, orderNumber: true,
   totalInCents: true, currency: true, updatedAt: true, idempotencyPayloadHash: true,
+  kioskId: true,
   fulfillmentType: true,
   takeawaySlotId: true, kitchenReleaseAt: true, takeawaySlot: { select: takeawayWindowSelect },
   onlinePaymentExpiresAt: true, onlinePaymentExpiredAt: true,
   table: { select: { name: true, publicToken: true } },
   payments: {
     where: { OR: [
-      { provider: "CASH" }, { providerPaymentId: { startsWith: "loyalty:public:" } }, { provider: "ZARINPAL", status: "SUCCEEDED" },
+      { provider: { in: ["CASH", "WALLET"] } }, { providerPaymentId: { startsWith: "loyalty:public:" } }, { provider: "ZARINPAL", status: "SUCCEEDED" },
     ] },
     select: { provider: true, providerPaymentId: true, status: true },
   },
@@ -166,7 +178,7 @@ function replayExistingOrder(order: ExistingCheckoutOrder, input: PublicOrderInp
 }
 
 function existingOrderResult(order: ExistingCheckoutOrder) {
-  const paymentMethod = order.payments.some(payment =>
+  const paymentMethod = order.payments.some(payment => payment.provider === "WALLET") ? "WALLET" as const : order.payments.some(payment =>
     payment.provider === "CASH" || payment.providerPaymentId?.startsWith("loyalty:public:CASH:"),
   ) ? "CASH" as const : "ONLINE" as const;
   const onlinePaymentExpired = Boolean(order.onlinePaymentExpiredAt ||
@@ -197,7 +209,7 @@ function existingOrderResult(order: ExistingCheckoutOrder) {
   };
 }
 
-async function createOrderWithRetry(params: PublicOrderInput, fingerprint: string) {
+async function createOrderWithRetry(params: PublicOrderInput, fingerprint: string, visitId: string | null) {
   const smsRestaurant = await prisma.restaurant.findUnique({
     where: { slug: params.restaurantSlug },
     select: { id: true },
@@ -205,7 +217,7 @@ async function createOrderWithRetry(params: PublicOrderInput, fingerprint: strin
   const smsState = smsRestaurant
     ? await getSMSGlobalState(smsRestaurant.id)
     : null;
-  const customerAccount = smsRestaurant ? await getCustomerSession(smsRestaurant.id) : null;
+  const customerAccount = smsRestaurant && !params.kioskId ? await getCustomerSession(smsRestaurant.id) : null;
   const submittedPhone = customerAccount?.phone ?? params.customerPhone;
   const customerPhone = submittedPhone ? normalizeCustomerPhone(submittedPhone) ?? submittedPhone : undefined;
   for (let attempt = 1; attempt <= 3; attempt += 1) {
@@ -217,6 +229,7 @@ async function createOrderWithRetry(params: PublicOrderInput, fingerprint: strin
             where: { key: "platform" },
             select: {
               enableOrdering: true,
+              enablePayments: true,
               enablePublicMenus: true,
               maintenanceMode: true,
             },
@@ -225,6 +238,7 @@ async function createOrderWithRetry(params: PublicOrderInput, fingerprint: strin
             where: { slug: params.restaurantSlug, status: "ACTIVE" },
             select: {
               id: true,
+              timezone: true,
               currency: true,
               orderMode: true,
               orderingMode: true,
@@ -251,6 +265,15 @@ async function createOrderWithRetry(params: PublicOrderInput, fingerprint: strin
 
           if (existingOrder) return replayExistingOrder(existingOrder, params, fingerprint);
           await assertRestaurantPlanFeature(transaction, restaurant.id, "ordering");
+          if (params.catalogId) {
+            const catalog = await transaction.restaurantMenu.findFirst({ where: { id: params.catalogId, restaurantId: restaurant.id, isPublished: true } });
+            if (!catalog || !namedMenuAvailable(catalog, restaurant.timezone, now)) throw operationError("این منو در حال حاضر برای سفارش در دسترس نیست.");
+            const itemIds = [...new Set(params.cart.map(item => item.id))];
+            const matches = await transaction.menuItem.count({ where: {
+              id: { in: itemIds }, restaurantId: restaurant.id, categoryId: { in: catalog.categoryIds }, category: { isActive: true },
+            } });
+            if (matches !== itemIds.length) throw operationError("زمان‌بندی یا آیتم‌های این منو تغییر کرده‌اند. سبد را تازه کنید.");
+          }
           if (params.takeawaySlotId && params.fulfillmentType !== "TAKEAWAY") {
             throw slotUnavailable("بازهٔ دریافت برای سفارش بیرون‌بر است.");
           }
@@ -262,15 +285,24 @@ async function createOrderWithRetry(params: PublicOrderInput, fingerprint: strin
           ) {
             throw new Error("Ordering is not available for this restaurant.");
           }
-          if (
+          if (params.paymentMethod !== "WALLET" && (
             (restaurant.paymentMode === "ONLINE_ONLY" &&
               params.paymentMethod !== "ONLINE") ||
             (restaurant.paymentMode === "CASH_ONLY" &&
               params.paymentMethod !== "CASH")
-          ) {
+          )) {
             throw new Error("Selected payment method is not available.");
           }
-          if (smsState?.fullyEnabled && !customerPhone) {
+          const kiosk = params.kioskId ? await activeKiosk(transaction, restaurant.id, params.kioskId) : null;
+          if (params.kioskId) {
+            if (!kiosk || params.paymentMethod === "WALLET" || params.fulfillmentType !== "DINE_IN" || params.tableCode || params.tableSessionId || params.customerRewardId) {
+              throw operationError("نشست کیوسک در دسترس نیست.");
+            }
+            const choices = kioskPaymentChoices(kiosk, restaurant.paymentMode, platformSetting?.enablePayments !== false);
+            if (params.paymentMethod === "CASH" ? !choices.cash : !choices.online) throw operationError("این روش پرداخت برای کیوسک فعال نیست.");
+            if (params.paymentMethod === "ONLINE" && !(await paymentProviderIsConfigured(restaurant.id))) throw operationError("درگاه دستگاه در دسترس نیست.");
+          }
+          if (smsState?.fullyEnabled && !customerPhone && !kiosk) {
             throw new CheckoutPhoneError(checkoutPhoneRequiredMessage);
           }
           if (params.fulfillmentType === "TAKEAWAY" && !restaurant.takeawayEnabled) {
@@ -287,7 +319,7 @@ async function createOrderWithRetry(params: PublicOrderInput, fingerprint: strin
           const hasTableInput = Boolean(
             params.fulfillmentType === "DINE_IN" && (params.tableCode || params.tableSessionId),
           );
-          if (params.fulfillmentType === "DINE_IN" && restaurant.orderMode === "TABLE" && !hasTableInput) {
+          if (params.fulfillmentType === "DINE_IN" && restaurant.orderMode === "TABLE" && !hasTableInput && !kiosk) {
             throw new Error("Table is required for this restaurant.");
           }
           if (hasTableInput && (!params.tableCode || !params.tableSessionId)) {
@@ -358,16 +390,20 @@ async function createOrderWithRetry(params: PublicOrderInput, fingerprint: strin
           const orderNumber = (lastOrder?.orderNumber ?? 0) + 1;
           const customerAccountId = restaurant.customerAccountEnabled ? customerAccount?.id ?? null : null;
           const discountInCents = await prepareCustomerDiscount(transaction, { restaurantId: restaurant.id, customerId: customerAccountId, rewardId: params.customerRewardId, currency: restaurant.currency, subtotal: subtotalInCents, pricingLines });
-          let delivery; try { delivery = quoteDelivery(operations, { fulfillmentType: params.fulfillmentType, zoneId: params.deliveryZoneId, postalCode: params.deliveryPostalCode, subtotal: subtotalInCents, discount: discountInCents }); } catch (error) { throw operationError(error instanceof Error ? error.message : "محدودهٔ ارسال معتبر نیست."); }
+          let delivery; try { delivery = quoteDelivery(operations, { fulfillmentType: params.fulfillmentType, zoneId: params.deliveryZoneId, postalCode: params.deliveryPostalCode, point: parseDeliveryPoint(params.deliveryPoint), subtotal: subtotalInCents, discount: discountInCents }); } catch (error) { throw operationError(error instanceof Error ? error.message : "محدودهٔ ارسال معتبر نیست."); }
           const totalInCents = subtotalInCents - discountInCents + delivery.fee;
           if (totalInCents > 2_147_483_647) throw operationError("مبلغ سفارش از سقف مجاز بیشتر است.");
+          if (params.paymentMethod === "WALLET" && (!customerAccountId || totalInCents <= 0)) throw operationError("پرداخت از کیف پول به حساب فعال و مبلغ معتبر نیاز دارد.");
           const awaitingPayment = totalInCents > 0 && params.paymentMethod === "ONLINE";
           if (awaitingPayment) await assertRestaurantPlanFeature(transaction, restaurant.id, "payments");
           const paymentDeadline = onlineOrderDeadline(now);
+          const menuVisit = await activeMenuVisit(transaction, visitId, restaurant.id, restaurant.timezone, now);
 
           const order = await transaction.order.create({
             data: {
               restaurantId: restaurant.id,
+              menuVisitId: menuVisit?.id,
+              kioskId: kiosk?.id,
               idempotencyKey: params.idempotencyKey,
               idempotencyPayloadHash: fingerprint,
               tableId: table?.id ?? null,
@@ -423,7 +459,14 @@ async function createOrderWithRetry(params: PublicOrderInput, fingerprint: strin
 
           await reserveOrderInventory(transaction, restaurant.id, order.id, now, pickup?.startsAt);
           await attachCustomerReward(transaction, restaurant.id, params.customerRewardId, order.id);
-          if (totalInCents === 0) await settleZeroLoyaltyOrder(transaction, { restaurantId: restaurant.id, orderId: order.id, currency: restaurant.currency, source: "PUBLIC", method: params.paymentMethod });
+          if (params.paymentMethod === "WALLET" && customerAccountId) {
+            await walletEntry(transaction, { restaurantId: restaurant.id, customerId: customerAccountId, currency: restaurant.currency }, `order:${order.id}`, -totalInCents);
+            await transaction.payment.create({ data: {
+              restaurantId: restaurant.id, orderId: order.id, provider: "WALLET", providerPaymentId: `wallet:order:${order.id}`,
+              amountInCents: totalInCents, currency: restaurant.currency, status: "SUCCEEDED", paidAt: now,
+            } });
+          }
+          if (totalInCents === 0 && params.paymentMethod !== "WALLET") await settleZeroLoyaltyOrder(transaction, { restaurantId: restaurant.id, orderId: order.id, currency: restaurant.currency, source: "PUBLIC", method: params.paymentMethod });
           if (pickup && pickup.kitchenReleaseAt <= new Date()) throw slotUnavailable();
           return {
             created: true,
@@ -472,18 +515,21 @@ async function createOrderWithRetry(params: PublicOrderInput, fingerprint: strin
 function parseOrderForm(formData: FormData) {
   return publicOrderSchema.safeParse({
     restaurantSlug: toString(formData.get("restaurantSlug")),
+    catalogId: toString(formData.get("catalogId")) || undefined,
     tableCode: toString(formData.get("tableCode")),
     tableSessionId: toString(formData.get("tableSessionId")),
     idempotencyKey: toString(formData.get("idempotencyKey")),
     customerName: toString(formData.get("customerName")) || undefined,
     customerRewardId: toString(formData.get("customerRewardId")),
     customerPhone: toString(formData.get("customerPhone")) || undefined,
+    kioskId: toString(formData.get("kioskId")) || undefined,
     note: toString(formData.get("note")) || undefined,
     paymentMethod: toString(formData.get("paymentMethod")) || "CASH",
     fulfillmentType: toString(formData.get("fulfillmentType")) || "DINE_IN",
     takeawaySlotId: toString(formData.get("takeawaySlotId")) || undefined,
     deliveryAddress: toString(formData.get("deliveryAddress")) || undefined,
     deliveryZoneId: toString(formData.get("deliveryZoneId")),
+    deliveryPoint: toString(formData.get("deliveryPoint")) || undefined,
     deliveryPostalCode: toString(formData.get("deliveryPostalCode")).replace(/[۰-۹]/g, d => String("۰۱۲۳۴۵۶۷۸۹".indexOf(d))),
     cart: parseCart(toString(formData.get("cart"))),
   });
@@ -519,7 +565,10 @@ export async function recoverTableOrder(
   const parsed = checkoutScopeSchema.safeParse(input);
   if (!parsed.success) return invalidOrderInput;
   const { restaurantSlug, idempotencyKey } = parsed.data;
-  const ip = clientIpFromHeaders(await headers());
+  const requestHeaders = await headers();
+  const domainScope = requestHeaders.get(restaurantDomainScopeHeader);
+  if (domainScope && domainScope !== restaurantSlug) return invalidOrderInput;
+  const ip = clientIpFromHeaders(requestHeaders);
   const limit = await checkRateLimit({
     identifier: `${ip === "unknown" ? idempotencyKey : ip}:${restaurantSlug}`,
     limit: 20,
@@ -555,7 +604,10 @@ export async function createTableOrder(
       : invalidOrderInput;
   }
   const { restaurantSlug, tableCode, tableSessionId, fulfillmentType } = parsedInput.data;
-  const ip = clientIpFromHeaders(await headers());
+  const requestHeaders = await headers();
+  const domainScope = requestHeaders.get(restaurantDomainScopeHeader);
+  if (domainScope && domainScope !== restaurantSlug) return invalidOrderInput;
+  const ip = clientIpFromHeaders(requestHeaders);
   const guestId = z.guid().safeParse(toString(formData.get("guestId")));
   const tableOrder = fulfillmentType === "DINE_IN" && tableCode && tableSessionId;
   const session = tableOrder ? `table:${tableSessionId}`
@@ -580,7 +632,8 @@ export async function createTableOrder(
 
   let createdOrder: Awaited<ReturnType<typeof createOrderWithRetry>>;
   try {
-    createdOrder = await createOrderWithRetry(parsedInput.data, checkoutFingerprint(parsedInput.data));
+    const visitId = toString(formData.get("menuVisitId"));
+    createdOrder = await createOrderWithRetry(parsedInput.data, checkoutFingerprint(parsedInput.data), /^visit-[a-f0-9]{32}$/.test(visitId) ? visitId : null);
   } catch (error) {
     if (error instanceof CheckoutPayloadConflict) return checkoutConflict;
     if (error instanceof CheckoutPhoneError) return invalidCheckoutPhone(error.message);
@@ -664,6 +717,7 @@ async function checkoutResponse(
       paymentMethod: createdOrder.paymentMethod,
       paymentRequired: createdOrder.paymentRequired,
       canStartOnlinePayment: createdOrder.canStartOnlinePayment,
+      onlinePaymentExpired: createdOrder.onlinePaymentExpired,
       tableName: createdOrder.table.name,
       tableSessionId: createdOrder.tableSessionId,
       trackingHref: await createdOrderTrackingHref(createdOrder.event.restaurantId, restaurantSlug, createdOrder.event.id),

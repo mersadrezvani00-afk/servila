@@ -70,6 +70,7 @@ export function validBirthday(value: string, now = new Date()) {
 }
 
 export type CustomerAccountData = {
+  currentWalletBalance?: number;
   customer: { id: string; name: string | null; phone: string; birthday: string | null; marketingConsent: boolean } | null;
   addresses: { id: string; title: string; address: string; isDefault: boolean }[];
   rewards: { id: string; title: string; kind: string; value: number; currency: string; minSpendInCents: number; maxDiscountInCents: number | null; freeItemId?: string | null; freeItemNameSnapshot?: string | null; expiresAt: string; status: string }[];

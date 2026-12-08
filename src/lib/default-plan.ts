@@ -9,6 +9,7 @@ type PlanForDefaultSubscription = {
   id: string;
   interval: "MONTHLY" | "YEARLY";
   slug: string;
+  signupTrialDays: number;
 };
 
 function periodEnd(start: Date, interval: PlanForDefaultSubscription["interval"]) {
@@ -42,6 +43,7 @@ export async function resolveDefaultSubscriptionPlan(
           id: true,
           interval: true,
           slug: true,
+          signupTrialDays: true,
         },
       })
     : null;
@@ -59,6 +61,7 @@ export async function resolveDefaultSubscriptionPlan(
       id: true,
       interval: true,
       slug: true,
+      signupTrialDays: true,
     },
   });
 
@@ -74,28 +77,35 @@ export async function resolveDefaultSubscriptionPlan(
         id: true,
         interval: true,
         slug: true,
+        signupTrialDays: true,
       },
     });
     if (starterPlan) return starterPlan;
   }
 
-  throw new Error("Default subscription plan is not configured.");
+  return null;
 }
 
 export async function createDefaultRestaurantSubscription(
   prismaClient: PrismaClient | PrismaTransaction,
   restaurantId: string,
+  source: "signup" | "admin" = "admin",
 ) {
   const plan = await resolveDefaultSubscriptionPlan(prismaClient);
+  if (!plan) throw new Error("Default subscription plan is not configured.");
   const now = new Date();
+  const trialEndsAt = source === "signup" && plan.signupTrialDays > 0
+    ? new Date(now.getTime() + plan.signupTrialDays * 86_400_000)
+    : null;
 
   return prismaClient.subscription.create({
     data: {
-      currentPeriodEnd: periodEnd(now, plan.interval),
+      currentPeriodEnd: trialEndsAt ?? periodEnd(now, plan.interval),
       currentPeriodStart: now,
       planId: plan.id,
       restaurantId,
-      status: "ACTIVE",
+      status: trialEndsAt ? "TRIALING" : "ACTIVE",
+      trialEndsAt,
     },
     select: {
       id: true,

@@ -1,5 +1,7 @@
 import { revalidatePath } from "next/cache";
-import { BillingInterval, Prisma, type OrderPaymentReviewReason, type OrderStatus } from "@prisma/client";
+import { randomUUID } from "node:crypto";
+import { BillingInterval, Prisma, type OrderPaymentReviewReason, type OrderStatus, type WalletPurchaseKind } from "@prisma/client";
+import { confirmWalletPurchase } from "@/lib/customer-wallet";
 import { claimSecurityAttempt } from "@/lib/auth/security-throttle";
 import { paymentGatewayCallbackUrl, paymentResultAccessToken, verifyPaymentResultAccess } from "@/lib/payments/payment-links";
 import { toZarinpalAmount } from "@/lib/payments/money";
@@ -17,7 +19,7 @@ import { onlineOrderWindowEnded, releaseOnlineOrderHold, withPaymentTransaction 
 import { assignRefundFollowup } from "@/lib/order-cancellation";
 import { tableSessionTimeoutDate } from "@/lib/table-sessions";
 
-export type PaymentFlow = "order" | "subscription";
+export type PaymentFlow = "order" | "subscription" | "reservation" | "wallet";
 export { paymentResultAccessToken, verifyPaymentResultAccess } from "@/lib/payments/payment-links";
 
 export type PaymentStartResult = {
@@ -152,6 +154,83 @@ async function attachAuthority(
       "Payment initialization is no longer active.",
       "PAYMENT_INITIALIZATION_STALE",
     );
+  }
+}
+
+export async function startReservationPayment(restaurantId: string, reservationId: string) {
+  const platform = await prisma.platformSetting.findUnique({ where: { key: "platform" }, select: { enablePayments: true, maintenanceMode: true } });
+  if (platform?.maintenanceMode || platform?.enablePayments === false) throw new PaymentProviderError("پرداخت بیعانه در دسترس نیست.", "PAYMENT_UNAVAILABLE");
+  await assertRestaurantPlanFeature(prisma, restaurantId, "payments");
+  const configuration = await resolvePaymentRuntimeForRestaurant(restaurantId);
+  if (!configuration.merchantId) throw new PaymentProviderError("درگاه رستوران فعال نیست.", "PAYMENT_UNAVAILABLE");
+  const intent = await prisma.$transaction(async tx => {
+    await tx.$queryRaw`SELECT id FROM "Reservation" WHERE id=${reservationId} AND "restaurantId"=${restaurantId} FOR UPDATE`;
+    const reservation = await tx.reservation.findFirst({ where: { id: reservationId, restaurantId, restaurant: { status: "ACTIVE" }, status: "HELD", holdUntil: { gt: new Date() }, deposit: { gt: 0 } }, include: { payment: true } });
+    if (!reservation) throw new PaymentProviderError("مهلت پرداخت این رزرو تمام شده است.", "RESERVATION_HOLD_EXPIRED");
+    const existing = reservation.payment;
+    if (existing?.status === "PENDING" && isAuthorityReady(existing.providerPaymentId)) return { reservation, payment: existing, existingAuthority: existing.providerPaymentId };
+    if (existing && (existing.status !== "FAILED" || existing.providerPaymentId)) throw new PaymentProviderError("پرداخت رزرو در حال بررسی است.", "PAYMENT_INITIALIZATION_IN_PROGRESS");
+    const temporaryAuthority = `init:${randomUUID()}`;
+    const payment = await tx.payment.upsert({ where: { reservationId }, create: {
+      reservationId, restaurantId, amountInCents: reservation.deposit, currency: reservation.currency, provider: "ZARINPAL",
+      gatewayReturnProofRequired: true, providerPaymentId: temporaryAuthority,
+    }, update: { status: "PENDING", providerPaymentId: temporaryAuthority, failureReason: null } });
+    return { reservation, payment, temporaryAuthority };
+  });
+  if (intent.existingAuthority) return `${configuration.gatewayBaseUrl}/${encodeURIComponent(intent.existingAuthority)}`;
+  const authority = intent.temporaryAuthority!;
+  try {
+    const created = await configuration.provider.createPayment({
+      amount: toZarinpalAmount(intent.reservation.deposit, intent.reservation.currency),
+      callbackUrl: paymentGatewayCallbackUrl(configuration.callbackUrl, intent.payment.id), description: "بیعانهٔ رزرو میز",
+      metadata: { order_id: reservationId, payment_id: intent.payment.id },
+    });
+    await attachAuthority(intent.payment.id, restaurantId, authority, created.authority);
+    return created.paymentUrl;
+  } catch (error) {
+    await failInitialization(intent.payment.id, restaurantId, authority, error);
+    throw error;
+  }
+}
+
+export async function startWalletPurchase(input: { id: string; restaurantId: string; customerId: string; currency: string; amount: number; kind: WalletPurchaseKind }) {
+  const platform = await prisma.platformSetting.findUnique({ where: { key: "platform" }, select: { enablePayments: true, maintenanceMode: true } });
+  if (platform?.maintenanceMode || platform?.enablePayments === false) throw new PaymentProviderError("پرداخت کیف پول در دسترس نیست.", "PAYMENT_UNAVAILABLE");
+  await assertRestaurantPlanFeature(prisma, input.restaurantId, "payments");
+  const configuration = await resolvePaymentRuntimeForRestaurant(input.restaurantId);
+  if (!configuration.merchantId) throw new PaymentProviderError("درگاه مجموعه فعال نیست.", "PAYMENT_UNAVAILABLE");
+  const intent = await prisma.$transaction(async tx => {
+    const { restaurantId, customerId, id, kind, amount, currency } = input;
+    const customer = await tx.customerAccount.findFirst({ where: { id: customerId, restaurantId, isActive: true,
+      restaurant: { status: "ACTIVE", customerAccountEnabled: true, walletPurchasesEnabled: true, currency },
+    }, select: { id: true } });
+    if (!customer) throw new PaymentProviderError("حساب کیف پول در دسترس نیست.", "PAYMENT_UNAVAILABLE");
+    await tx.walletPurchase.createMany({ data: input, skipDuplicates: true });
+    await tx.$queryRaw`SELECT id FROM "WalletPurchase" WHERE id=CAST(${id} AS uuid) AND "restaurantId"=${restaurantId} FOR UPDATE`;
+    const purchase = await tx.walletPurchase.findFirst({ where: { id, restaurantId, customerId, kind, amount, currency }, include: { payment: true } });
+    if (!purchase || purchase.paidAt) throw new PaymentProviderError("این خرید قبلاً ثبت شده است.", "PAYMENT_UNAVAILABLE");
+    const previous = purchase.payment;
+    if (previous?.status === "PENDING" && isAuthorityReady(previous.providerPaymentId)) return { payment: previous, authority: previous.providerPaymentId };
+    if (previous && (previous.status !== "FAILED" || previous.providerPaymentId)) throw new PaymentProviderError("این پرداخت نیازمند بررسی است.", "PAYMENT_INITIALIZATION_IN_PROGRESS");
+    const authority = `init:${randomUUID()}`;
+    const payment = await tx.payment.upsert({ where: { walletPurchaseId: id }, create: {
+      restaurantId, walletPurchaseId: id, amountInCents: amount, currency, provider: "ZARINPAL", gatewayReturnProofRequired: true, providerPaymentId: authority,
+    }, update: { status: "PENDING", failureReason: null, providerPaymentId: authority } });
+    return { payment, temporary: authority };
+  });
+  if (intent.authority) return `${configuration.gatewayBaseUrl}/${encodeURIComponent(intent.authority)}`;
+  const temporary = intent.temporary!;
+  try {
+    const created = await configuration.provider.createPayment({
+      amount: toZarinpalAmount(input.amount, input.currency), callbackUrl: paymentGatewayCallbackUrl(configuration.callbackUrl, intent.payment.id),
+      description: input.kind === "GIFT" ? "خرید کارت هدیه" : "شارژ کیف پول",
+      metadata: { order_id: input.id, payment_id: intent.payment.id },
+    });
+    await attachAuthority(intent.payment.id, input.restaurantId, temporary, created.authority);
+    return created.paymentUrl;
+  } catch (error) {
+    await failInitialization(intent.payment.id, input.restaurantId, temporary, error);
+    throw error;
   }
 }
 
@@ -638,11 +717,20 @@ export async function verifyAndFinalizePayment(authority: string, options: { con
       if (payment.orderId) {
         await transaction.$queryRaw`SELECT id FROM orders WHERE id=${payment.orderId} AND "restaurantId"=${payment.restaurantId} FOR UPDATE`;
       }
+      if (payment.reservationId) {
+        await transaction.$queryRaw`SELECT id FROM "Restaurant" WHERE id=${payment.restaurantId} FOR UPDATE`;
+        await transaction.$queryRaw`SELECT id FROM "Reservation" WHERE id=${payment.reservationId} AND "restaurantId"=${payment.restaurantId} FOR UPDATE`;
+      }
+      if (payment.walletPurchaseId) {
+        await transaction.$queryRaw`SELECT id FROM "WalletPurchase" WHERE id=CAST(${payment.walletPurchaseId} AS uuid) AND "restaurantId"=${payment.restaurantId} FOR UPDATE`;
+      }
       const current = await transaction.payment.findFirstOrThrow({
         where: scopedPaymentWhere(payment.restaurantId, {
           id: payment.id,
         }),
         include: {
+          reservation: true,
+          walletPurchase: true,
           order: { select: {
             id: true, restaurantId: true, status: true, totalInCents: true, currency: true, fulfillmentType: true, tableId: true,
             onlinePaymentExpiresAt: true, onlinePaymentExpiredAt: true, kitchenReleaseAt: true,
@@ -668,6 +756,19 @@ export async function verifyAndFinalizePayment(authority: string, options: { con
           throw new Error("Order payment tenant mismatch.");
         }
         ({ admitted, review } = await releaseOrAdmitPaidOrder(transaction, current.order, current, now));
+      } else if (current.reservation) {
+        const reservation = current.reservation;
+        if (reservation.restaurantId !== current.restaurantId) throw new Error("Reservation payment tenant mismatch.");
+        const confirms = reservation.status === "HELD" && reservation.holdUntil && reservation.holdUntil > now && reservation.startsAt > now &&
+          reservation.deposit === current.amountInCents && reservation.currency === current.currency;
+        await transaction.reservation.update({ where: { id: reservation.id }, data: {
+          status: confirms ? "CONFIRMED" : reservation.status === "HELD" && reservation.holdUntil && reservation.holdUntil <= now ? "EXPIRED" : reservation.status,
+          paymentReview: !confirms,
+        } });
+      } else if (current.walletPurchase) {
+        const purchase = current.walletPurchase;
+        if (purchase.restaurantId !== current.restaurantId || purchase.amount !== current.amountInCents || purchase.currency !== current.currency) throw new Error("Wallet purchase mismatch.");
+        await confirmWalletPurchase(transaction, purchase, now);
       } else if (current.subscription) {
         if (current.subscription.restaurantId !== current.restaurantId) {
           throw new Error("Subscription payment tenant mismatch.");
@@ -735,7 +836,7 @@ export async function verifyAndFinalizePayment(authority: string, options: { con
         data: {
           action: current.orderId
             ? "payment.order_verified"
-            : "payment.subscription_verified",
+            : current.reservationId ? "payment.reservation_verified" : current.walletPurchaseId ? "payment.wallet_verified" : "payment.subscription_verified",
           entityId: current.id,
           entityType: "Payment",
           metadata: {
@@ -808,6 +909,8 @@ export async function reconcilePaymentById(
       provider: true,
       providerPaymentId: true,
       status: true,
+      reservationId: true,
+      walletPurchaseId: true,
       order: { select: { status: true, onlinePaymentExpiresAt: true } },
     },
   });
@@ -818,7 +921,7 @@ export async function reconcilePaymentById(
       "PAYMENT_NOT_FOUND",
     );
   }
-  if (payment.status !== "PENDING" && !canReconcileClosedOrderPayment(payment)) {
+  if (payment.status !== "PENDING" && !canReconcileClosedOrderPayment(payment) && !((payment.reservationId || payment.walletPurchaseId) && ["FAILED", "EXPIRED"].includes(payment.status))) {
     return { paymentId, status: payment.status };
   }
   if (
@@ -845,7 +948,11 @@ export async function reconcilePaymentById(
 function paymentFlow(payment: {
   orderId: string | null;
   subscriptionId: string | null;
+  reservationId?: string | null;
+  walletPurchaseId?: string | null;
 }): PaymentFlow {
+  if (payment.walletPurchaseId && !payment.orderId && !payment.subscriptionId && !payment.reservationId) return "wallet";
+  if (payment.reservationId && !payment.orderId && !payment.subscriptionId) return "reservation";
   if (payment.orderId && !payment.subscriptionId) return "order";
   if (payment.subscriptionId && !payment.orderId) return "subscription";
   throw new PaymentProviderError(
@@ -858,6 +965,8 @@ function assertPaymentScope(payment: {
   orderId: string | null;
   restaurantId: string;
   subscriptionId: string | null;
+  reservationId?: string | null;
+  walletPurchaseId?: string | null;
 }) {
   paymentFlow(payment);
   if (!payment.restaurantId) {

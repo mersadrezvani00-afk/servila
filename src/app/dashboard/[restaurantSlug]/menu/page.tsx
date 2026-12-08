@@ -1,3 +1,4 @@
+import { planEntitlementWhere } from "@/lib/subscriptions";
 import { headers } from "next/headers";
 import { Plus } from "lucide-react";
 import Link from "next/link";
@@ -12,7 +13,7 @@ import { ExportCsvButton } from "@/components/dashboard/export-csv-button";
 import { FeatureGate } from "@/components/dashboard/feature-gate";
 import { MainMenuQrStudio } from "@/components/qr-print/main-menu-qr-studio";
 import { prisma } from "@/lib/prisma";
-import { buildPublicOrderUrl } from "@/lib/public-order";
+import { buildPublicOrderPath, buildPublicOrderUrl } from "@/lib/public-order";
 import { qrCodeDataUrl } from "@/lib/qr-code-image";
 import { requireStaffFeatureAccess } from "@/lib/staff-permissions";
 import { saveCategory, saveMenuItem } from "../actions";
@@ -66,7 +67,7 @@ async function RestaurantMenuContent({
       locale: true,
       subscriptions: {
         where: {
-          status: { in: ["TRIALING", "ACTIVE", "PAST_DUE"] },
+          ...planEntitlementWhere(),
         },
         orderBy: { createdAt: "desc" },
         take: 1,
@@ -98,7 +99,7 @@ async function RestaurantMenuContent({
   );
   const canUseQr = restaurant.subscriptions[0]?.plan.allowQRCode === true;
   const mainMenuUrl = buildPublicOrderUrl(baseUrl, restaurant.slug);
-  const mainMenuQrCodeUrl = canUseQr ? await qrCodeDataUrl(mainMenuUrl) : "";
+  const mainMenuQrCodeUrl = canUseQr ? await qrCodeDataUrl(`${mainMenuUrl}?src=qr`) : "";
 
   return (
     <div className="space-y-8">
@@ -109,6 +110,13 @@ async function RestaurantMenuContent({
           <div className="flex flex-wrap gap-2">
             <ExportCsvButton href={`/api/dashboard/${restaurant.slug}/exports/menu`} />
             <Button asChild variant="outline"><Link href={`/dashboard/${restaurant.slug}/menu/import`}>ورود گروهی منو</Link></Button>
+            <Button asChild variant="outline"><Link href={`/menu-print/${restaurant.slug}`}>نسخهٔ چاپی منو</Link></Button>
+            <Button asChild variant="outline"><a href={`${buildPublicOrderPath(restaurant.slug)}?display=tv`} target="_blank" rel="noopener noreferrer">نمایش تلویزیونی</a></Button>
+            <Button asChild variant="outline"><Link href={`/dashboard/${restaurant.slug}/menu/banners`}>بنرهای منو</Link></Button>
+            <Button asChild variant="outline"><Link href={`/dashboard/${restaurant.slug}/menu/catalogs`}>منوهای مجموعه</Link></Button>
+            <Button asChild variant="outline"><Link href={`/dashboard/${restaurant.slug}/menu/price-command`}>فرمان تغییر قیمت</Link></Button>
+            {canTranslate ? <Button asChild variant="outline"><Link href={`/dashboard/${restaurant.slug}/menu/reviews`}>نظرهای مشتریان</Link></Button> : null}
+            {canTranslate ? <Button asChild variant="outline"><Link href={`/dashboard/${restaurant.slug}/menu/gallery`}>گالری مشتریان</Link></Button> : null}
             {canTranslate ? <Button asChild variant="outline"><Link href={`/dashboard/${restaurant.slug}/menu/translations`}>ترجمهٔ منو</Link></Button> : null}
             {categoryOptions.length > 0 ? (
               <ActionModal

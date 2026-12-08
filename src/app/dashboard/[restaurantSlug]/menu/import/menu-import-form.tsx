@@ -8,9 +8,10 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { formatLocalizedNumber, formatMoneyFromMinorUnits } from "@/lib/localization";
-import { readMenuImportFile } from "@/lib/menu-import-file";
+import { readMenuImportFile, type MenuImportFileRow } from "@/lib/menu-import-file";
 import type { MenuImportPreview, MenuImportResult } from "@/lib/menu-import";
 import { confirmMenuImport, previewMenuImport } from "./actions";
+import { MenuDraftForm } from "./menu-draft-form";
 
 const template = "\uFEFFشناسه,دسته,نام,قیمت,وضعیت,افزودنی‌ها\r\n,غذاهای آزمایشی,خوراک آزمایشی,۱۸۰۰۰۰,موجود,زیتون=۱۰۰۰۰ | لیمو=۰\r\n";
 const statusLabel = { create: "ایجاد", update: "تغییر قیمت", unchanged: "بدون تغییر", duplicate: "تکراری", error: "خطادار" };
@@ -24,22 +25,31 @@ export function MenuImportForm({ restaurantSlug }: { restaurantSlug: string }) {
 
   function clearPreview() { setPreview(undefined); setResult(undefined); setConfirmed(false); setError(""); }
 
+  async function inspectRows(rows: MenuImportFileRow[]) {
+    const input = JSON.stringify(rows);
+    if (new TextEncoder().encode(input).byteLength > 750_000) throw new Error("حجم ردیف‌های فایل بیش از حد مجاز است.");
+    const response = await previewMenuImport(restaurantSlug, input);
+    if (response.success && response.data) setPreview(response.data);
+    else setError(response.message);
+  }
+
+  function startPreview(readRows: () => MenuImportFileRow[] | Promise<MenuImportFileRow[]>) {
+    clearPreview();
+    startTransition(async () => {
+      try {
+        await inspectRows(await readRows());
+      } catch (cause) {
+        setError(cause instanceof Error ? cause.message : "خواندن ردیف‌های منو انجام نشد.");
+      }
+    });
+  }
+
   function inspect(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const upload = new FormData(event.currentTarget).get("menuFile");
     clearPreview();
     if (!(upload instanceof File) || !upload.size) { setError("یک فایل منو انتخاب کنید."); return; }
-    startTransition(async () => {
-      try {
-        const input = JSON.stringify(await readMenuImportFile(upload));
-        if (new TextEncoder().encode(input).byteLength > 750_000) throw new Error("حجم ردیف‌های فایل بیش از حد مجاز است.");
-        const response = await previewMenuImport(restaurantSlug, input);
-        if (response.success && response.data) setPreview(response.data);
-        else setError(response.message);
-      } catch (cause) {
-        setError(cause instanceof Error ? cause.message : "خواندن فایل انجام نشد.");
-      }
-    });
+    startPreview(() => readMenuImportFile(upload));
   }
 
   function apply(event: FormEvent<HTMLFormElement>) {
@@ -85,6 +95,7 @@ export function MenuImportForm({ restaurantSlug }: { restaurantSlug: string }) {
           </details>
         </CardContent>
       </Card>
+      <MenuDraftForm disabled={pending} onChange={clearPreview} onPreview={rows => startPreview(() => rows)} />
       {error ? <p className="rounded-xl border border-destructive/30 px-4 py-3 text-sm text-destructive" role="alert">{error}</p> : null}
       {preview ? (
         <Card>

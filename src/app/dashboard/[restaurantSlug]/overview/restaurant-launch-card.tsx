@@ -6,7 +6,7 @@ import type { getRestaurantLaunchProgress } from "@/lib/restaurant-launch";
 
 const status = { ready: "آماده", next: "نیازمند اقدام", waiting: "در انتظار", blocked: "در دسترس نیست", optional: "اختیاری" };
 
-export function RestaurantLaunchCard({ progress }: { progress: Awaited<ReturnType<typeof getRestaurantLaunchProgress>> }) {
+export function RestaurantLaunchCard({ progress, requestHref }: { progress: Awaited<ReturnType<typeof getRestaurantLaunchProgress>>; requestHref: string }) {
   const readyActions = progress.next ? [] : progress.steps.filter(step => step.id === "preview" || step.id === "qr");
   return (
     <Card>
@@ -45,6 +45,7 @@ export function RestaurantLaunchCard({ progress }: { progress: Awaited<ReturnTyp
             ))}
           </ol>
         </details>
+        <Link className="inline-flex min-h-11 items-center text-sm font-medium text-primary hover:underline" href={requestHref}>درخواست راه‌اندازی توسط تیم سرویلا</Link>
       </CardContent>
     </Card>
   );

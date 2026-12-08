@@ -4,6 +4,7 @@ import { randomUUID } from "node:crypto";
 import test from "node:test";
 import type { WorkStore } from "next/dist/server/app-render/work-async-storage.external";
 import { prisma } from "./prisma";
+import { menuDraftImportRows, parseMenuDraft } from "./menu-draft";
 import { readMenuCsv } from "./menu-import-file";
 import { readModifierGroups } from "./menu-modifiers";
 
@@ -39,14 +40,14 @@ test("the restaurant menu import previews, applies and replays a bounded file", 
       const user = await prisma.user.create({ data: { email: `${marker}-${suffix}@example.invalid` } });
       userIds.push(user.id);
       await prisma.restaurantUser.createMany({ data: restaurants.map(restaurantId => ({ userId: user.id, restaurantId, role })) });
-      return jwt.encode({ secret, salt: "authjs.session-token", token: { id: user.id } });
+      return jwt.encode({ secret, salt: "mizino.session-token", token: { id: user.id } });
     }
     const manager = await member("manager", "RESTAURANT_OWNER", [restaurant.id, other.id]);
     const secondManager = await member("second", "RESTAURANT_OWNER", [restaurant.id]);
     const hallStaff = await member("staff", "STAFF", [restaurant.id]);
     async function request<T>(slug: string, operation: () => Promise<T>, token = manager) {
       const pathname = `/dashboard/${slug}/menu/import`;
-      const request = new web.NextRequest(`${origin}${pathname}`, { headers: { cookie: `authjs.session-token=${token}` } });
+      const request = new web.NextRequest(`${origin}${pathname}`, { headers: { cookie: `mizino.session-token=${token}` } });
       const context = requestRuntime.createRequestStoreForAPI(request, { pathname }, { tags: [], expirationsByCacheKind: new Map() }, undefined, undefined);
       return work.workAsyncStorage.run({ isStaticGeneration: false, route: pathname, page: pathname, incrementalCache: {} } as WorkStore, () => workUnit.workUnitAsyncStorage.run(context, operation));
     }
@@ -117,6 +118,22 @@ test("the restaurant menu import previews, applies and replays a bounded file", 
       assert.match((await apply(next.data.batchId)).message, /ظرفیت پلن/);
       assert.equal(await price(item.id), 200_000);
       assert.equal(await count(), 2);
+    });
+
+    await t.test("editable draft rows use the same preview and require an explicit confirmation", async () => {
+      await prisma.subscriptionPlan.update({ where: { id: planId }, data: { maxMenuItems: 10 } });
+      const [edited, needsReview] = parseMenuDraft("نوشیدنی تازه:\nلاته ۱۸۰٬۰۰۰ تومان\nچای سبز");
+      const verifyDraft = (rows: ReturnType<typeof parseMenuDraft>) => request(restaurant.slug,
+        () => actions.previewMenuImport(restaurant.slug, JSON.stringify(menuDraftImportRows(rows))));
+      const incomplete = await verifyDraft([edited, needsReview]);
+      assert.deepEqual(incomplete.data?.rows.map(row => row.status), ["create", "error"]);
+      assert.equal(incomplete.data?.batchId, undefined);
+      const proposal = await verifyDraft([{ ...edited, price: "۱۷۵٬۰۰۰" }, { ...needsReview, price: "۱۰۰٬۰۰۰" }]);
+      assert.ok(proposal.data?.batchId, proposal.message);
+      assert.equal(await count(), 2);
+      assert.equal((await apply(proposal.data.batchId)).data?.created, 2);
+      const latte = await prisma.menuItem.findFirstOrThrow({ where: { restaurantId: restaurant.id, name: "لاته" }, include: { category: true } });
+      assert.deepEqual([latte.priceInCents, latte.category.name], [175_000, "نوشیدنی تازه"]);
     });
   } finally {
     await prisma.restaurant.deleteMany({ where: { id: { in: restaurantIds } } });

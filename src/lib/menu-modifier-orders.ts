@@ -21,7 +21,7 @@ export async function priceModifierOrder(
     const items = await transaction.menuItem.findMany({
       where: { restaurantId, id: { in: ids }, isAvailable: true,
         category: { restaurantId, isActive: true } },
-      select: { id: true, name: true, priceInCents: true, modifierGroups: true },
+      select: { id: true, name: true, priceInCents: true, modifierGroups: true, preparationMinutes: true },
     });
     if (items.length !== ids.length) throw new ModifierValidationError("یک یا چند آیتم سفارش دیگر در دسترس نیست.");
     const itemsById = new Map(items.map((item) => [item.id, item]));
@@ -40,7 +40,7 @@ export async function priceModifierOrder(
       subtotalInCents += totalPriceInCents;
       if (subtotalInCents > MAX_ORDER_AMOUNT) throw new ModifierValidationError("مبلغ سفارش از سقف مجاز بیشتر است.");
       return {
-        menuItemId: item.id, itemNameSnapshot: item.name, quantity: entry.quantity,
+        menuItemId: item.id, itemNameSnapshot: item.name, quantity: entry.quantity, preparationMinutes: item.preparationMinutes,
         unitPriceInCents: resolved.unitPriceInCents, totalPriceInCents,
         // Existing kitchen, receipts and order APIs already consume itemNotes.
         itemNotes: resolved.summary || null,

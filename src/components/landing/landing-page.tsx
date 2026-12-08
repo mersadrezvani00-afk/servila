@@ -22,6 +22,7 @@ import {
 } from "lucide-react";
 
 import { BrandLogo } from "@/components/branding/brand-logo";
+import type { PublicMenuCardStyle } from "@/lib/theme-options";
 import styles from "./landing-page.module.css";
 
 type DemoMenuItem = {
@@ -60,6 +61,17 @@ const categories: { id: string; label: string; items: DemoMenuItem[] }[] = [
 ];
 
 const allItems = categories.flatMap((category) => category.items);
+const demoLayouts = [
+  ["simple", "فهرستی"],
+  ["carded", "کارتی"],
+  ["image-first", "تصویرمحور"],
+] as const satisfies ReadonlyArray<readonly [PublicMenuCardStyle, string]>;
+const demoOrderStages = [
+  { location: "پنل سالن", status: "سفارش میز ۰۸ دریافت شد", next: "ارسال به آشپزخانه" },
+  { location: "صف آشپزخانه", status: "در حال آماده‌سازی", next: "سفارش آماده شد" },
+  { location: "پنل سالن", status: "آمادهٔ تحویل به میز", next: "تحویل به مهمان" },
+  { location: "پنل سالن", status: "سفارش نمونه تحویل شد", next: null },
+] as const;
 const formatNumber = (value: number) => value.toLocaleString("fa-IR");
 const money = (value: number) => `${formatNumber(value)} تومان`;
 const enamadCode = "vqglrTtpoxW0ZG4VswrcAdqYLAwHGhjE";
@@ -68,6 +80,7 @@ const enamadQuery = new URLSearchParams({ id: "9104535", Code: enamadCode }).toS
 const sectionLinks = [
   { href: "#features", label: "امکانات" },
   { href: "#how-it-works", label: "نحوهٔ کار" },
+  { href: "/pricing", label: "تعرفه‌ها" },
   { href: "#questions", label: "پرسش‌ها" },
 ];
 
@@ -106,14 +119,15 @@ type MenuPreviewProps = {
   cart: Record<string, number>;
   onAdd: (item: DemoMenuItem) => void;
   onCart: () => void;
+  layout?: PublicMenuCardStyle;
 };
 
-function MenuPreview({ activeCategory, onCategoryChange, cart, onAdd, onCart }: MenuPreviewProps) {
+function MenuPreview({ activeCategory, onCategoryChange, cart, onAdd, onCart, layout }: MenuPreviewProps) {
   const category = categories.find((item) => item.id === activeCategory) ?? categories[0];
   const count = Object.values(cart).reduce((sum, quantity) => sum + quantity, 0);
 
   return (
-    <article className={styles.menuPreview} aria-label="منوی نمونهٔ کافه نارنج">
+    <article className={styles.menuPreview} data-layout={layout} aria-label="منوی نمونهٔ کافه نارنج">
       <header className={styles.sampleHeader}>
         <span className={styles.sampleIcon}><Utensils aria-hidden="true" size={21} /></span>
         <div>
@@ -134,7 +148,7 @@ function MenuPreview({ activeCategory, onCategoryChange, cart, onAdd, onCart }: 
           return (
             <li className={styles.menuItem} key={item.id}>
               <span className={styles.menuThumb}>
-                {item.image ? <Image src={item.image} alt="" width={50} height={50} /> : <Utensils aria-hidden="true" size={19} />}
+                {item.image ? <Image src={item.image} alt="" width={layout === "image-first" ? 480 : 50} height={layout === "image-first" ? 176 : 50} /> : <Utensils aria-hidden="true" size={19} />}
               </span>
               <div className={styles.menuItemInfo}>
                 <span>{item.name}</span>
@@ -174,7 +188,9 @@ export function LandingPage({
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [activeCategory, setActiveCategory] = useState("food");
   const [cart, setCart] = useState<Record<string, number>>({});
-  const [demoView, setDemoView] = useState<"menu" | "cart" | null>(initialDemoOpen ? "menu" : null);
+  const [demoView, setDemoView] = useState<"menu" | "cart" | "operations" | null>(initialDemoOpen ? "menu" : null);
+  const [demoLayout, setDemoLayout] = useState<PublicMenuCardStyle>("carded");
+  const [demoOrderStage, setDemoOrderStage] = useState(0);
   const [announcement, setAnnouncement] = useState("");
   const dialogRef = useRef<HTMLDialogElement>(null);
   const dialogCloseRef = useRef<HTMLButtonElement>(null);
@@ -184,6 +200,8 @@ export function LandingPage({
   const startLabel = isAuthenticated ? "رفتن به پنل مدیریت" : "ساخت منوی دیجیتال";
   const cartItems = allItems.filter((item) => (cart[item.id] ?? 0) > 0);
   const total = cartItems.reduce((sum, item) => sum + item.price * cart[item.id], 0);
+  const orderStage = demoOrderStages[demoOrderStage];
+  const demoTitle = demoView === "cart" ? "سفارش نمونهٔ شما" : demoView === "operations" ? "مسیر سفارش نمونه" : "نمونهٔ منوی دیجیتال";
 
   useEffect(() => {
     const dialog = dialogRef.current;
@@ -237,7 +255,7 @@ export function LandingPage({
         <div className={`${styles.container} ${styles.headerInner}`}>
           <Brand />
           <nav className={styles.desktopNav} aria-label="منوی اصلی">
-            {sectionLinks.map(({ href, label }) => <a key={href} href={href}>{label}</a>)}
+            {sectionLinks.map(({ href, label }) => <Link key={href} href={href}>{label}</Link>)}
           </nav>
           <div className={styles.headerActions}>
             {!isAuthenticated ? <Link className={styles.signIn} href="/sign-in">ورود</Link> : null}
@@ -257,7 +275,7 @@ export function LandingPage({
         </div>
         <nav id="home-mobile-navigation" className={styles.mobileNav} aria-label="منوی موبایل" hidden={!mobileNavOpen}>
           <div className={styles.container}>
-            {sectionLinks.map(({ href, label }) => <a key={href} href={href} onClick={() => setMobileNavOpen(false)}>{label}</a>)}
+            {sectionLinks.map(({ href, label }) => <Link key={href} href={href} onClick={() => setMobileNavOpen(false)}>{label}</Link>)}
             {!isAuthenticated ? <Link href="/sign-in">ورود</Link> : null}
           </div>
         </nav>
@@ -334,6 +352,7 @@ export function LandingPage({
         <div className={`${styles.container} ${styles.footerInner}`}>
           <div className={styles.footerBrand}><Brand language="en" /><p>منوی دیجیتال و سفارش‌گیری رستوران</p></div>
           <nav aria-label="پیوندهای پایین صفحه">
+            <Link href="/restaurants">رستوران‌ها و کافه‌ها</Link>
             <a href="#features">امکانات</a>
             <a href="#questions">پرسش‌ها</a>
             <Link href={isAuthenticated ? "/dashboard" : "/sign-in"}>{isAuthenticated ? "پنل مدیریت" : "ورود"}</Link>
@@ -372,14 +391,38 @@ export function LandingPage({
       >
         <div className={styles.dialogBody}>
           <div className={styles.dialogHeader}>
-            <h2 id="demo-title">{demoView === "cart" ? "سفارش نمونهٔ شما" : "نمونهٔ منوی دیجیتال"}</h2>
+            <h2 id="demo-title">{demoTitle}</h2>
             <button ref={dialogCloseRef} className={styles.iconButton} type="button" aria-label="بستن پیش‌نمایش" onClick={() => setDemoView(null)}>
               <X aria-hidden="true" size={19} />
             </button>
           </div>
-          <p id="demo-notice" className={styles.demoNotice}>این منو نمونه است و سفارشی برای رستوران ثبت نمی‌شود.</p>
+          <p id="demo-notice" className={styles.demoNotice}>سفارش این دمو فقط در همین پیش‌نمایش ثبت می‌شود.</p>
           <span className={styles.srOnly} role="status">{isDemoOpen ? announcement : ""}</span>
-          {demoView === "menu" ? <MenuPreview {...menuProps} /> : (
+          {demoView === "menu" ? (
+            <>
+              <div className={`${styles.categoryTabs} ${styles.demoLayouts}`} role="group" aria-label="چیدمان منوی نمونه">
+                {demoLayouts.map(([layout, label]) => (
+                  <button key={layout} type="button" aria-pressed={demoLayout === layout} onClick={() => setDemoLayout(layout)}>{label}</button>
+                ))}
+              </div>
+              <MenuPreview {...menuProps} layout={demoLayout} />
+            </>
+          ) : demoView === "operations" ? (
+            <section className={styles.demoOperations} aria-label="وضعیت سفارش نمونه">
+              <div role="status">
+                <span>{orderStage.location}</span>
+                <h3>{orderStage.status}</h3>
+              </div>
+              <ul>
+                {cartItems.map(item => <li key={item.id}>{item.name} × {formatNumber(cart[item.id])}</li>)}
+              </ul>
+              {orderStage.next ? (
+                <button className={styles.primaryButton} type="button" onClick={() => setDemoOrderStage(stage => Math.min(stage + 1, demoOrderStages.length - 1))}>{orderStage.next}</button>
+              ) : (
+                <button className={styles.secondaryButton} type="button" onClick={() => { setCart({}); setDemoOrderStage(0); setDemoView("menu"); }}>شروع دوبارهٔ دمو</button>
+              )}
+            </section>
+          ) : (
             <div className={styles.cartContents}>
               {cartItems.length ? (
                 <>
@@ -400,6 +443,7 @@ export function LandingPage({
                     ))}
                   </ul>
                   <p className={styles.cartTotal}><span>جمع سفارش نمونه</span><strong>{money(total)}</strong></p>
+                  <button className={styles.primaryButton} type="button" onClick={() => { setDemoOrderStage(0); setDemoView("operations"); }}>ثبت سفارش نمونه</button>
                 </>
               ) : <p className={styles.emptyCart}>هنوز آیتمی انتخاب نکرده‌اید. از منوی نمونه شروع کنید.</p>}
               <button className={styles.secondaryButton} type="button" onClick={() => setDemoView("menu")}>

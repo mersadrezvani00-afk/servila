@@ -1,9 +1,19 @@
-import type { PaymentStatus, SubscriptionStatus } from "@prisma/client";
+import type { PaymentStatus, Prisma, SubscriptionStatus } from "@prisma/client";
 
 const ACTIVE_SUBSCRIPTION_STATUSES: readonly SubscriptionStatus[] = [
   "TRIALING",
   "ACTIVE",
 ];
+
+export function planEntitlementWhere(now = new Date()): Prisma.SubscriptionWhereInput {
+  return {
+    OR: [
+      { status: { in: ["ACTIVE", "PAST_DUE"] } },
+      { status: "TRIALING", trialEndsAt: null },
+      { status: "TRIALING", trialEndsAt: { gt: now }, currentPeriodEnd: { gt: now } },
+    ],
+  };
+}
 
 export function isSubscriptionActive(subscription: {
   currentPeriodEnd: Date | string;

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { BellRing, ChevronLeft, LogOut, RefreshCw, Server, Settings, Table2, Users, WifiOff, type LucideIcon } from "lucide-react";
+import { BellRing, ChevronLeft, LogOut, RefreshCw, Server, Settings, Table2, Truck, Users, WifiOff, type LucideIcon } from "lucide-react";
 import type { Catalog, RequestItem, Session, Summary, Table, Tab } from "./types";
 import { api, ApiError, clearSession, readSession, saveSession } from "./lib/api";
 import { dateTime, number } from "./lib/format";
@@ -15,8 +15,12 @@ import { MenuPanel, StaffPanel, TablesPanel } from "./components/Management";
 import { Alert, Button, PageHeading } from "./components/ui";
 import { PwaInstall } from "./components/PwaInstall";
 import { StaffNavigation, WorkHeader, workTitles } from "./components/WorkChrome";
+import { OfflineCashQueue } from "./components/OfflineCashQueue";
+import { CourierTrips } from "./components/CourierTrips";
+import { cacheOfflineCatalog, loadOfflineCatalog, offlineScope, type OfflineCatalog } from "./lib/offline-cash";
+import { useOfflineCash } from "./lib/useOfflineCash";
 
-const validTabs: Tab[] = ["home", "new", "orders", "requests", "menu", "more", "staff", "tables"];
+const validTabs: Tab[] = ["home", "new", "orders", "requests", "menu", "more", "staff", "tables", "trips"];
 const hashTab = () => validTabs.includes(location.hash.slice(1) as Tab) ? location.hash.slice(1) as Tab : "home";
 type SavedSession = Session & { server: string };
 type Data = { catalog: Catalog; tables: Table[]; requests: RequestItem[]; summary: Summary };
@@ -24,7 +28,8 @@ type Data = { catalog: Catalog; tables: Table[]; requests: RequestItem[]; summar
 export function App() {
   const [session, setSession] = useState<SavedSession | null>(readSession);
   const [tab, setTab] = useState<Tab>(hashTab), [filter, setFilter] = useState("active");
-  const [data, setData] = useState<Data | null>(null), [verified, setVerified] = useState(false);
+  const [liveData, setData] = useState<Data | null>(null), [verified, setVerified] = useState(false);
+  const [cached, setCached] = useState<OfflineCatalog>();
   const [loading, setLoading] = useState(false), [error, setError] = useState("");
   const [notice, setNotice] = useState(""), [online, setOnline] = useState(navigator.onLine);
   const [initialTable, setInitialTable] = useState<string | null>(null), [loggingOut, setLoggingOut] = useState(false);
@@ -32,6 +37,19 @@ export function App() {
   const current = useRef(session), sequence = useRef(0);
   current.current = session;
   const manager = session?.role === "RESTAURANT_OWNER";
+  const cacheKey = session ? offlineScope(session) : null;
+  const localData = cached?.scope === cacheKey ? cached : undefined;
+  const data: Data | null = liveData ?? (!online && localData ? {
+    catalog: localData.catalog, tables: localData.tables, requests: [],
+    summary: { activeOrders: 0, readyOrders: 0, openTables: 0, requests: 0, updatedAt: localData.createdAt },
+  } : null);
+
+  useEffect(() => {
+    if (!cacheKey) return;
+    let active = true;
+    void loadOfflineCatalog(cacheKey).then(record => { if (active) setCached(record); }).catch(() => undefined);
+    return () => { active = false; };
+  }, [cacheKey]);
 
   const navigate = useCallback((destination: Tab) => { location.hash = destination; setTab(destination); }, []);
   const consumedTable = useCallback(() => setInitialTable(null), []);
@@ -62,6 +80,9 @@ export function App() {
       ]);
       if (sequence.current === version && current.current?.accessToken === active.accessToken) {
         setData({ catalog, tables: tables.tables, summary, requests: requests.requests }); setError(""); setAwaitingOrder(false);
+        const record = { scope: offlineScope(active), catalog, tables: tables.tables, createdAt: new Date().toISOString() };
+        setCached(record);
+        void cacheOfflineCatalog(record).catch(() => undefined);
       }
     } catch (error) {
       if (current.current?.accessToken !== active.accessToken) return;
@@ -69,15 +90,16 @@ export function App() {
       setError((error as Error).message);
     } finally { if (sequence.current === version) setLoading(false); }
   }, [expire, refreshOrders]);
+  const cash = useOfflineCash(session, online && verified, () => { setNotice("دریافت‌های آفلاین همگام شدند."); void refresh(); });
   useEffect(() => { if (session) void refresh(); }, [session?.accessToken, refresh]);
   const connected = useLive(session?.server || "", session?.accessToken, () => void refresh(), expire);
 
   useEffect(() => {
     const hashChanged = () => setTab(hashTab());
-    const network = () => setOnline(navigator.onLine);
+    const network = () => { setOnline(navigator.onLine); if (navigator.onLine) void refresh(); };
     window.addEventListener("hashchange", hashChanged); window.addEventListener("online", network); window.addEventListener("offline", network);
     return () => { window.removeEventListener("hashchange", hashChanged); window.removeEventListener("online", network); window.removeEventListener("offline", network); };
-  }, []);
+  }, [refresh]);
   useEffect(() => {
     if (verified && !manager && ["menu", "staff", "tables"].includes(tab)) navigate("home");
   }, [manager, verified, tab, navigate]);
@@ -108,20 +130,29 @@ export function App() {
     {workTitle ? <WorkHeader title={workTitle} restaurant={session.restaurant.name} connected={connected} online={online} loading={loading} onRefresh={() => void refresh()} onAccount={() => navigate("more")} /> :
       <header className="app-header"><div className="app-header-inner"><StaffBrand /><div className="restaurant-identity"><strong>{session.restaurant.name}</strong><span>{session.user.name || session.user.email}<i />{manager ? "مدیر رستوران" : "گارسون"}</span></div><button type="button" className={`connection-pill ${connected ? "connected" : ""}`} onClick={() => void refresh()} aria-label="تازه‌سازی اطلاعات سرور"><span className="live-dot" />{connected ? "ارتباط زنده" : online ? "اتصال دوباره" : "آفلاین"}</button><button type="button" className="icon-button refresh-button" aria-label="تازه‌سازی" onClick={() => void refresh()} disabled={loading}><RefreshCw aria-hidden="true" size={20} className={loading ? "spin" : ""} /></button></div></header>}
     <main className={workTitle ? "work-main" : "app-main"}>
-      {!online ? <Alert><WifiOff aria-hidden="true" size={19} />شبکه قطع است؛ ثبت سفارش و تغییرات به تأیید سرور نیاز دارند.</Alert> : null}
+      {!online ? <Alert kind="info"><WifiOff aria-hidden="true" size={19} />شبکه قطع است. با فهرست معتبر صندوق می‌توان دریافت نقدی را روی دستگاه نگه داشت.</Alert> : null}
       {error ? <Alert>{error}<Button tone="quiet" onClick={() => void refresh()}>تلاش دوباره</Button></Alert> : null}
-      {!verified || !data ? <div className="app-loading" role="status"><span className="loading-circle" /><h1>در حال آماده‌کردن رستوران…</h1><p>حساب و آخرین وضعیت سفارش‌ها بررسی می‌شود.</p></div> : <>
+      {tab === "orders" ? <OfflineCashQueue rows={cash.rows} timezone={timezone} online={online && verified} working={cash.working} onSync={cash.sync} onReturn={cash.markReturned} /> : null}
+      {!data || (!verified && online) ? <div className="app-loading" role="status"><span className="loading-circle" /><h1>در حال آماده‌کردن رستوران…</h1><p>{online ? "حساب و آخرین وضعیت سفارش‌ها بررسی می‌شود." : "فهرست قیمت ذخیره‌شده برای این حساب در دسترس نیست."}</p></div> : <>
         {tab === "home" ? <Home catalog={data.catalog} tables={data.tables} summary={data.summary} session={session} navigate={navigate} pickTable={id => { setInitialTable(id); navigate("new"); }} /> : null}
-        <OrderComposer hidden={tab !== "new"} key={`${session.user.id}:${session.restaurant.id}`} catalog={data.catalog} tables={data.tables} session={session} server={session.server} initialTable={initialTable} onPickTableConsumed={consumedTable} onCreated={orderNumber => { setAwaitingOrder(true); changed(`سفارش ${number(orderNumber)} با تأیید سرور ثبت شد.`); setFilter("active"); navigate("orders"); }} />
-        {tab === "orders" ? <>
+        <OrderComposer hidden={tab !== "new"} offline={!online} key={`${session.user.id}:${session.restaurant.id}`} catalog={data.catalog} tables={data.tables} session={session} server={session.server} initialTable={initialTable} onPickTableConsumed={consumedTable} onCreated={orderNumber => { setAwaitingOrder(true); changed(`سفارش ${number(orderNumber)} با تأیید سرور ثبت شد.`); setFilter("active"); navigate("orders"); }}
+          onOfflineCash={async (payload, currency, names) => {
+            await cash.enqueue(payload, currency, names);
+            setNotice("دریافت نقدی روی دستگاه و در صف ارسال ثبت شد.");
+            navigate("orders");
+          }}
+        />
+        {tab === "orders" && online ? <>
           {orders.error ? <Alert>{orders.error}<Button tone="quiet" onClick={() => void refreshOrders()}>تلاش دوباره</Button></Alert> : null}
           <OrdersPanel orders={orders.page?.orders ?? []} counts={orders.page?.counts} loading={awaitingOrder || orders.loading} session={session} server={session.server} currency={currency} timezone={timezone} filter={filter} onFilter={chooseFilter} onSuccess={changed} nextCursor={orders.page?.nextCursor ?? null} onMore={() => void orders.more()} busyMore={orders.busyMore} />
         </> : null}
         {tab === "requests" ? <RequestsPanel requests={data.requests} session={session} server={session.server} timezone={timezone} onSuccess={changed} /> : null}
+        {tab === "trips" ? <CourierTrips key={`${session.user.id}:${session.restaurant.id}`} session={session} server={session.server} online={online} /> : null}
         {tab === "menu" && manager ? <MenuPanel catalog={data.catalog} session={session} server={session.server} onSuccess={changed} /> : null}
         {tab === "staff" && manager ? <StaffPanel session={session} server={session.server} onSuccess={changed} /> : null}
         {tab === "tables" && manager ? <TablesPanel tables={data.tables} session={session} server={session.server} onSuccess={changed} /> : null}
         {tab === "more" ? <section className="page-stack"><PageHeading eyebrow="رستوران شما" title="همراه تیم، در همه بخش‌ها">ابزارهای تیم و تنظیمات اتصال</PageHeading><div className="more-grid">{manager ? <><MoreButton icon={Users} title="کارکنان و دسترسی‌ها" description="حساب گارسون و مجوزها" onClick={() => navigate("staff")} /><MoreButton icon={Table2} title="مدیریت میزها" description="نام، ظرفیت و وضعیت میزها" onClick={() => navigate("tables")} /><MoreButton icon={BellRing} title="درخواست‌های میز" description={`${number(data.requests.length)} درخواست در انتظار رسیدگی`} onClick={() => navigate("requests")} /></> : null}<div className="connection-card"><Server aria-hidden="true" size={24} /><h2>اتصال رستوران</h2><p dir="ltr">{session.server}</p><span className="muted small">آخرین دریافت اطلاعات: {dateTime(data.summary.updatedAt, timezone)}</span></div></div>
+          <MoreButton icon={Truck} title="سفرهای من" description="دریافت سفارش، موقعیت و تحویل" onClick={() => navigate("trips")} />
           {session.restaurants.length > 1 ? <div className="card form-stack"><label htmlFor="restaurant-switch">رستوران فعال<select id="restaurant-switch" value={session.restaurant.slug} onChange={async event => {
             try { const value = await api<Session>(session.server, "auth/restaurant", session, "POST", { slug: event.target.value }); loggedIn(value, session.server); }
             catch (error) { setError((error as Error).message); }

@@ -2,6 +2,7 @@ import "server-only";
 
 import type { Prisma } from "@prisma/client";
 import { restoreOrderReward } from "./customer-club";
+import { refundWalletOrder } from "./customer-wallet";
 import { AppError } from "./errors";
 import { releaseOrderInventory } from "./inventory";
 import { canTransitionOrderStatus, canVoidPosBill } from "./kitchen-order-status";
@@ -31,7 +32,7 @@ export async function cancelOrderWithPayments(tx: Prisma.TransactionClient, inpu
   await tx.$queryRaw`SELECT id FROM orders WHERE id=${orderId} AND "restaurantId"=${restaurantId} FOR UPDATE`;
   const order = await tx.order.findFirst({ where: { restaurantId, id: orderId }, select: {
     id: true, restaurantId: true, tableId: true, status: true, updatedAt: true,
-    payments: { where: { restaurantId, status: "SUCCEEDED", amountInCents: { gt: 0 } }, select: { id: true } },
+    payments: { where: { restaurantId, status: "SUCCEEDED", amountInCents: { gt: 0 }, provider: { not: "WALLET" } }, select: { id: true } },
   } });
   if (!order) throw new AppError({ code: "NOT_FOUND", module: "order", severity: "LOW", status: 404, message: "سفارش در این رستوران پیدا نشد." });
   const allowed = posReason !== undefined && status === "CANCELLED"
@@ -44,6 +45,7 @@ export async function cancelOrderWithPayments(tx: Prisma.TransactionClient, inpu
 
   await releaseOrderInventory(tx, restaurantId, orderId, ["DRAFT", "NEW", "PLACED", "ACCEPTED"].includes(current.status));
   await restoreOrderReward(tx, restaurantId, orderId);
+  await refundWalletOrder(tx, restaurantId, orderId);
   await tx.payment.updateMany({ where: { restaurantId, orderId, status: "PENDING" }, data: { status: "CANCELED" } });
   if (refundPending) {
     await tx.payment.updateMany({ where: { restaurantId, orderId, id: { in: payments.map(payment => payment.id) }, orderReviewReason: null }, data: { orderReviewReason: "ORDER_CANCELED" } });
@@ -53,6 +55,7 @@ export async function cancelOrderWithPayments(tx: Prisma.TransactionClient, inpu
   const closed = await tx.order.update({ where: { id_restaurantId: { id: orderId, restaurantId } }, data: { status }, select: {
     id: true, restaurantId: true, tableId: true, status: true, updatedAt: true,
   } });
+  await tx.courierPosition.deleteMany({ where: { orderId, restaurantId } });
   await tx.auditLog.create({ data: {
     restaurantId, actorUserId, entityType: "Order", entityId: orderId, action: posReason ? "pos.bill_voided" : "order.status_changed",
     metadata: { from: current.status, to: status, refundReceipts: payments.length, ...(posReason ? { reason: posReason, previousStatus: current.status } : {}) },

@@ -1,4 +1,5 @@
 import "server-only";
+import { planEntitlementWhere } from "@/lib/subscriptions";
 import { randomUUID } from "node:crypto";
 import { hash } from "bcryptjs";
 import { Prisma } from "@prisma/client";
@@ -17,6 +18,7 @@ import type { ActionResult } from "@/lib/action-result";
 import { KDS_ORDER_STATUSES } from "@/lib/kitchen-order-status";
 import { requireAppOwner, requireAppPermission, type StaffIdentity } from "./auth";
 import { StaffApiError } from "./errors";
+import { verifyOfflineCashGrant } from "./offline-cash";
 
 function requireSuccess<T>(result: ActionResult<T>) {
   if (!result.success) throw new StaffApiError(result.errorCode === "SYS_403" || result.errorCode === "FORBIDDEN" ? 403
@@ -41,6 +43,25 @@ export async function placeAppOrder(identity: StaffIdentity, input: unknown) {
   form.set("paymentMethod", "UNPAID");
   form.set("cart", JSON.stringify(data.cart));
   return requireSuccess(await createPosOrder(form, identity.access));
+}
+
+export async function syncOfflineCashOrder(identity: StaffIdentity, input: unknown) {
+  requireAppPermission(identity, "pos");
+  requireAppPermission(identity, "payments");
+  const { order, grant, capturedAt, amountInCents } = z.object({
+    order: orderSchema, grant: z.string().min(1).max(1024), capturedAt: z.iso.datetime(), amountInCents: z.number().int().positive().max(2_147_483_647),
+  }).strict().parse(input);
+  if (identity.access.role === "STAFF" && !order.tableId) throw new StaffApiError(400, "میز مشتری را انتخاب کنید.", "TABLE_REQUIRED");
+  if (order.cart.some(line => line.expectedUnitPriceInCents === undefined)) throw new StaffApiError(400, "قیمت ذخیره‌شدهٔ آیتم موجود نیست.", "INVALID_INPUT");
+  const at = new Date(capturedAt);
+  const claims = verifyOfflineCashGrant(identity, grant, at);
+  const form = new FormData();
+  form.set("restaurantSlug", identity.access.restaurant.slug);
+  for (const key of ["idempotencyKey", "tableId", "note", "customerName"] as const) form.set(key, order[key]);
+  form.set("fulfillmentType", "DINE_IN");
+  form.set("paymentMethod", "CASH");
+  form.set("cart", JSON.stringify(order.cart));
+  return requireSuccess(await createPosOrder(form, identity.access, { capturedAt, amountInCents, currency: claims.currency, shiftId: claims.shiftId }));
 }
 
 export async function changeAppOrderStatus(identity: StaffIdentity, orderId: string, input: unknown) {
@@ -110,7 +131,7 @@ export async function saveAppMenuItem(identity: StaffIdentity, id: string | null
     } else {
       const categoryId = (data as { categoryId: string }).categoryId;
       if (!await tx.category.findFirst({ where: { id: categoryId, restaurantId: identity.access.restaurant.id, isActive: true }, select: { id: true } })) throw new StaffApiError(400, "دسته‌بندی معتبر انتخاب کنید.");
-      const plan = await tx.subscription.findFirst({ where: { restaurantId: identity.access.restaurant.id, status: { in: ["ACTIVE", "TRIALING", "PAST_DUE"] } }, orderBy: { createdAt: "desc" }, select: { plan: { select: { maxMenuItems: true } } } });
+      const plan = await tx.subscription.findFirst({ where: { restaurantId: identity.access.restaurant.id, ...planEntitlementWhere() }, orderBy: { createdAt: "desc" }, select: { plan: { select: { maxMenuItems: true } } } });
       if (plan?.plan.maxMenuItems != null && await tx.menuItem.count({ where: { restaurantId: identity.access.restaurant.id } }) >= plan.plan.maxMenuItems) throw new StaffApiError(409, "سقف آیتم‌های پلن تکمیل شده است.");
       const created = await tx.menuItem.create({ data: { restaurantId: identity.access.restaurant.id, categoryId,
         name: data.name, slug: `item-${randomUUID().slice(0, 12)}`, description: data.description || null,
@@ -129,7 +150,7 @@ export async function createAppCategory(identity: StaffIdentity, input: unknown)
   await prisma.$transaction(async tx => {
     await assertStaffPermission(identity.access, "menu", tx);
     await assertRestaurantPlanFeature(tx, identity.access.restaurant.id, "menuSettings");
-    const plan = await tx.subscription.findFirst({ where: { restaurantId: identity.access.restaurant.id, status: { in: ["ACTIVE", "TRIALING", "PAST_DUE"] } }, orderBy: { createdAt: "desc" }, select: { plan: { select: { maxCategories: true } } } });
+    const plan = await tx.subscription.findFirst({ where: { restaurantId: identity.access.restaurant.id, ...planEntitlementWhere() }, orderBy: { createdAt: "desc" }, select: { plan: { select: { maxCategories: true } } } });
     if (plan?.plan.maxCategories != null && await tx.category.count({ where: { restaurantId: identity.access.restaurant.id } }) >= plan.plan.maxCategories) throw new StaffApiError(409, "سقف دسته‌بندی‌های پلن تکمیل شده است.");
     await tx.category.create({ data: { restaurantId: identity.access.restaurant.id, name: data.name, slug: `category-${randomUUID().slice(0, 12)}` } });
   }, { isolationLevel: "Serializable" });
@@ -152,7 +173,7 @@ export async function saveAppStaff(identity: StaffIdentity, id: string | null, i
     await ensureOwner(tx, identity);
     await tx.$queryRaw`SELECT id FROM "Restaurant" WHERE id=${identity.access.restaurant.id} FOR UPDATE`;
     await assertRestaurantPlanFeature(tx, identity.access.restaurant.id, "staff");
-    const plan = await tx.subscription.findFirst({ where: { restaurantId: identity.access.restaurant.id, status: { in: ["ACTIVE", "TRIALING", "PAST_DUE"] } }, orderBy: { createdAt: "desc" }, select: { plan: { select: { maxStaffUsers: true } } } });
+    const plan = await tx.subscription.findFirst({ where: { restaurantId: identity.access.restaurant.id, ...planEntitlementWhere() }, orderBy: { createdAt: "desc" }, select: { plan: { select: { maxStaffUsers: true } } } });
     const count = await tx.restaurantUser.count({ where: { restaurantId: identity.access.restaurant.id, isActive: true, role: { in: ["STAFF", "KITCHEN_STAFF"] } } });
     const limit = plan?.plan.maxStaffUsers;
     if (newAccount) {
@@ -193,7 +214,7 @@ export async function saveAppTable(identity: StaffIdentity, id: string | null, i
         data: { name: data.name, code: data.code, capacity: data.capacity, status: data.status } });
       if (!updated.count) throw new StaffApiError(409, "میز تغییر کرده یا پیدا نشد؛ فهرست را تازه کنید.");
     } else {
-      const plan = await tx.subscription.findFirst({ where: { restaurantId: identity.access.restaurant.id, status: { in: ["ACTIVE", "TRIALING", "PAST_DUE"] } }, orderBy: { createdAt: "desc" }, select: { plan: { select: { maxTables: true } } } });
+      const plan = await tx.subscription.findFirst({ where: { restaurantId: identity.access.restaurant.id, ...planEntitlementWhere() }, orderBy: { createdAt: "desc" }, select: { plan: { select: { maxTables: true } } } });
       if (plan?.plan.maxTables != null && await tx.table.count({ where: { restaurantId: identity.access.restaurant.id } }) >= plan.plan.maxTables) throw new StaffApiError(409, "سقف میزهای پلن تکمیل شده است.");
       const table = await tx.table.create({ data: { restaurantId: identity.access.restaurant.id, name: data.name, code: data.code, capacity: data.capacity, status: data.status } });
       id = table.id;

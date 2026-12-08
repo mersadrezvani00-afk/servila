@@ -14,6 +14,13 @@ const nextConfig: NextConfig = {
   experimental: {
     cpus: 1,
   },
+  outputFileTracingIncludes: {
+    "/api/menu-ocr/\\[asset\\]": [
+      "node_modules/tesseract.js/dist/worker.min.js",
+      "node_modules/tesseract.js-core/tesseract-core*-lstm.wasm*",
+      "node_modules/@tesseract.js-data/*/4.0.0_best_int/*.traineddata.gz",
+    ],
+  },
   async rewrites() {
     return { fallback: [{ source: "/uploads/images/:scope/:file", destination: "/api/uploads/image/:scope/:file" }] };
   },
@@ -25,8 +32,11 @@ const nextConfig: NextConfig = {
         { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
         ...(https ? [{ key: "Strict-Transport-Security", value: "max-age=31536000" }] : []),
       ] },
-      ...["/admin/:path*", "/dashboard/:path*", "/kitchen/:path*", "/sign-in", "/register"].map((source) => ({ source, headers: managementHeaders })),
+      ...["/admin/:path*", "/dashboard/:path*", "/kitchen/:path*", "/menu-print/:path*", "/sign-in", "/register"].map((source) => ({ source, headers: managementHeaders })),
       ...["/payments/result", "/api/payments/webhook"].map((source) => ({ source, headers: privateLinkHeaders })),
+      { source: "/m/:restaurantSlug/reservations/:id", headers: privateLinkHeaders },
+      { source: "/m/:restaurantSlug/orders/:id/courier", headers: privateLinkHeaders },
+      { source: "/m/:restaurantSlug/wallet", headers: privateLinkHeaders },
       { source: "/staff-sw.js", headers: [
         { key: "Content-Type", value: "application/javascript; charset=utf-8" },
         { key: "Cache-Control", value: "no-cache, no-store, must-revalidate" },

@@ -26,6 +26,8 @@ export type DashboardOrderItem = {
 export type DashboardOrder = {
   id: string;
   orderNumber: number;
+  unreadMessages?: number;
+  needsChangeReview?: boolean;
   status: DashboardOrderStatus;
   customerName: string | null;
   customerPhone: string | null;

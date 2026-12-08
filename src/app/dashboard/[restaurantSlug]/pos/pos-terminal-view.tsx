@@ -46,6 +46,7 @@ import { DeliveryZoneFields } from "@/components/menu/delivery-zone-fields";
 import { CashierSwitch } from "./cashier-switch";
 import { useStaffPermissions } from "@/components/dashboard/staff-permission-context";
 import { defaultRestaurantOperations, quoteDelivery, type RestaurantOperations } from "@/lib/restaurant-operation-options";
+import type { GeoPoint } from "@/lib/delivery-geo";
 import { makeModifierCartLine, mergeModifierCartLine, modifierStartingPrice, restoreModifierCart, type ModifierCartLine, type ModifierGroup, type ModifierSelection } from "@/lib/menu-modifiers";
 
 type PosMenuItem = {
@@ -118,6 +119,7 @@ export function PosTerminal({
   const [fulfillmentType, setFulfillmentType] = useState<FulfillmentType>("DINE_IN");
   const [deliveryAddress, setDeliveryAddress] = useState("");
   const [deliveryZoneId, setDeliveryZoneId] = useState(""), [deliveryPostalCode, setDeliveryPostalCode] = useState("");
+  const [deliveryPoint, setDeliveryPoint] = useState<GeoPoint>();
   const [note, setNote] = useState("");
   const [paymentMethod, setPaymentMethod] = useState<PosPaymentMethod>("UNPAID");
   const [lastOrder, setLastOrder] = useState<{ number: number; paymentMethod: PosPaymentMethod; paymentRequired?: boolean } | null>(null);
@@ -165,7 +167,7 @@ export function PosTerminal({
   const customerDiscount = customerReward ? rewardDiscount(customerReward, cartTotal, pricingLines) : 0;
   const rewardEligible = !customerReward || customerDiscount > 0;
   let deliveryFee = 0, deliveryError = "";
-  try { deliveryFee = quoteDelivery({ ...defaultRestaurantOperations(), deliveryZones }, { fulfillmentType, zoneId: deliveryZoneId, postalCode: deliveryPostalCode, subtotal: cartTotal, discount: customerDiscount }).fee; }
+  try { deliveryFee = quoteDelivery({ ...defaultRestaurantOperations(), deliveryZones }, { fulfillmentType, zoneId: deliveryZoneId, postalCode: deliveryPostalCode, point: deliveryPoint, subtotal: cartTotal, discount: customerDiscount }).fee; }
   catch (error) { deliveryError = error instanceof Error ? error.message : "محدودهٔ ارسال را بررسی کنید."; }
   const payableTotal = cartTotal - customerDiscount + deliveryFee;
 
@@ -238,6 +240,7 @@ export function PosTerminal({
     formData.set("deliveryAddress", deliveryAddress);
     formData.set("deliveryZoneId", deliveryZoneId);
     formData.set("deliveryPostalCode", deliveryPostalCode);
+    if (deliveryPoint) formData.set("deliveryPoint", JSON.stringify(deliveryPoint));
     formData.set("paymentMethod", paymentMethod);
     formData.set(
       "cart",
@@ -269,6 +272,7 @@ export function PosTerminal({
         setCustomerVerificationToken("");
         setFulfillmentType("DINE_IN");
         setDeliveryAddress("");
+        setDeliveryPoint(undefined);
         setNote("");
         setPaymentMethod("UNPAID");
         setIsCartOpen(false);
@@ -285,7 +289,7 @@ export function PosTerminal({
     cartQuantity,
     cartTotal: payableTotal,
     rewardEligible: rewardEligible && !deliveryError,
-    deliveryOptions: <div key="delivery-options"><DeliveryZoneFields zones={deliveryZones} zoneId={deliveryZoneId} postalCode={deliveryPostalCode} onZoneChange={setDeliveryZoneId} onPostalChange={setDeliveryPostalCode} currency={currency} />{deliveryError ? <p className="text-xs text-destructive" role="status">{deliveryError}</p> : null}{deliveryFee > 0 ? <p className="text-sm text-muted-foreground">هزینهٔ ارسال منظور شده: {formatMoney(deliveryFee)}</p> : null}</div>,
+    deliveryOptions: <div key="delivery-options"><DeliveryZoneFields zones={deliveryZones} zoneId={deliveryZoneId} postalCode={deliveryPostalCode} point={deliveryPoint} onPointChange={setDeliveryPoint} onZoneChange={setDeliveryZoneId} onPostalChange={setDeliveryPostalCode} currency={currency} />{deliveryError ? <p className="text-xs text-destructive" role="status">{deliveryError}</p> : null}{deliveryFee > 0 ? <p className="text-sm text-muted-foreground">هزینهٔ ارسال منظور شده: {formatMoney(deliveryFee)}</p> : null}</div>,
     customerBenefits: customerAccountsEnabled && canHandlePayments && staffRights?.discounts !== false ? <div key="pos-customer-benefits" className="space-y-2"><PosCustomerBenefits key={customerPhone} slug={restaurantSlug} phone={customerPhone} onReward={setCustomerReward} onName={setCustomerName} onAddress={setDeliveryAddress} onVerification={setCustomerVerificationToken} />{customerReward ? <p className="text-xs leading-6 text-muted-foreground">{rewardDescription(customerReward, formatMoney)}</p> : null}{!rewardEligible ? <p className="text-xs leading-6 text-muted-foreground" role="status">آیتم هدیه و حداقل خرید را بررسی کنید یا «بدون پاداش» را انتخاب کنید.</p> : null}{customerDiscount > 0 ? <p className="text-xs text-primary">تخفیف مشتری: {formatMoney(customerDiscount)}{payableTotal === 0 ? " · نیازی به دریافت وجه نیست" : ""}</p> : null}</div> : null,
     customerName,
     customerPhone,

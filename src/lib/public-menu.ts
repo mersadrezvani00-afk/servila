@@ -14,6 +14,7 @@ import type { FoodInfo } from "@/lib/menu-food-info";
 import type { PublicTakeawaySlot } from "@/lib/takeaway-options";
 import type { MenuTranslationTexts, SecondaryMenuLanguage } from "@/lib/menu-translations";
 import type { RestaurantOperations } from "@/lib/restaurant-operation-options";
+import type { ItemMedia } from "@/lib/menu-media";
 
 export type PublicMenuTheme = {
   primaryColor: string;
@@ -37,8 +38,12 @@ export type PublicMenuItem = {
   slug: string;
   description: string | null;
   translated?: MenuTranslationTexts;
+  translations?: Partial<Record<SecondaryMenuLanguage, MenuTranslationTexts>>;
   imageUrl: string | null;
+  galleryImageUrls?: string[];
+  media?: ItemMedia;
   priceInCents: number;
+  preparationMinutes?: number | null;
   modifierGroups?: ModifierGroup[];
   foodInfo?: FoodInfo;
   stockUnavailableOptionIds?: string[];
@@ -56,6 +61,7 @@ export type PublicMenuCategory = {
   slug: string;
   description: string | null;
   translated?: MenuTranslationTexts;
+  translations?: Partial<Record<SecondaryMenuLanguage, MenuTranslationTexts>>;
   sortOrder: number;
   menuItems: PublicMenuItem[];
 };
@@ -66,7 +72,13 @@ export type PublicRestaurantMenu = {
   slug: string;
   description: string | null;
   logoUrl: string | null;
+  catalogName?: string;
+  catalogId?: string;
   coverUrl: string | null;
+  entryVideoUrl?: string;
+  publicPageUrl?: string;
+  reservationUrl?: string;
+  banners?: { id: string; title: string; imageUrl: string | null; categorySlug?: string; destinationUrl: string | null }[];
   phone: string | null;
   address: string | null;
   orderingHours?: RestaurantOperations["weekly"];
@@ -85,6 +97,7 @@ export type PublicRestaurantMenu = {
   customerAccountEnabled?: boolean;
   orderingUnavailableReason?: string;
   menuSecondaryLanguage?: SecondaryMenuLanguage;
+  menuLanguages?: SecondaryMenuLanguage[];
   deliveryZones?: RestaurantOperations["deliveryZones"];
   themeSetting: PublicMenuTheme | null;
   categories: PublicMenuCategory[];

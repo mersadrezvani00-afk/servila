@@ -14,6 +14,7 @@ import {
   Clock3,
   Coffee,
   Eye,
+  Heart,
   Info,
   Loader2,
   MapPin,
@@ -50,6 +51,7 @@ import { ItemModifierDialog } from "@/components/menu/item-modifier-dialog";
 import { FoodInfoDisclosure } from "@/components/menu/food-info-disclosure";
 import { DeliveryZoneFields } from "@/components/menu/delivery-zone-fields";
 import { defaultRestaurantOperations, quoteDelivery } from "@/lib/restaurant-operation-options";
+import { parseDeliveryPoint, type GeoPoint } from "@/lib/delivery-geo";
 import { makeModifierCartLine, mergeModifierCartLine, modifierStartingPrice, reviewModifierCart, type ModifierCartLine, type ModifierSelection } from "@/lib/menu-modifiers";
 import { useCustomerAccount } from "@/components/public-menu/customer-account-panel";
 import { rewardDiscount, rewardDescription } from "@/lib/customer-account-options";
@@ -57,7 +59,7 @@ import { getPublicMenuBackgroundStyle, getPublicMenuColors, getPublicMenuPrimary
 import { useToast } from "@/components/ui/toast-provider";
 import { formatLocalizedNumber } from "@/lib/localization";
 import { menuCopy, menuMoney, menuUrlInLanguage } from "@/lib/guest-menu-copy";
-import { menuLanguages, type MenuLanguage } from "@/lib/menu-translations";
+import { enabledMenuLanguages, menuLanguages, type MenuLanguage } from "@/lib/menu-translations";
 import { checkoutPhoneError } from "@/lib/mobile-phone";
 import { matchesFoodInfo } from "@/lib/menu-food-info";
 import {
@@ -79,8 +81,13 @@ import {
   withAlpha,
 } from "@/lib/public-menu";
 import styles from "./public-menu.module.css";
+import { MenuVideo } from "./menu-media";
+import { useMenuFavorites } from "./use-menu-favorites";
+import { useMenuAnalytics } from "./use-menu-analytics";
 
 type PublicMenuClientProps = {
+  analyticsQr?: boolean;
+  analyticsTableToken?: string;
   checkoutScope?: string;
   initialLanguage?: MenuLanguage;
   restaurant: PublicRestaurantMenu;
@@ -154,6 +161,8 @@ function cartOptionsLabel(line: CartLine, item: PublicMenuItem | undefined, lang
 }
 
 export function PublicMenuClient({
+  analyticsQr = false,
+  analyticsTableToken,
   checkoutScope,
   initialLanguage,
   restaurant,
@@ -161,8 +170,10 @@ export function PublicMenuClient({
   theme,
   table,
 }: PublicMenuClientProps) {
+  const { emit: trackMenu, getVisitId } = useMenuAnalytics(restaurant.id, restaurant.slug, analyticsQr, analyticsTableToken);
   const router = useRouter();
-  const { language, select: selectLanguage } = useGuestMenuLanguage(restaurant.menuSecondaryLanguage, initialLanguage);
+  const availableLanguages = enabledMenuLanguages(restaurant.menuLanguages, restaurant.menuSecondaryLanguage);
+  const { language, select: selectLanguage } = useGuestMenuLanguage(availableLanguages, initialLanguage);
   const copy = useCallback((message: string) => menuCopy(language, message), [language]);
   const locale = language === "fa" ? restaurant.locale : menuLanguages[language].locale;
   const dateLocale = menuLanguages[language].locale;
@@ -189,7 +200,11 @@ export function PublicMenuClient({
   const [takeawaySlotId, setTakeawaySlotId] = useState("");
   const [deliveryAddress, setDeliveryAddress] = useState("");
   const [deliveryZoneId, setDeliveryZoneId] = useState(""), [deliveryPostalCode, setDeliveryPostalCode] = useState("");
-  const { data: account, refresh: refreshAccount } = useCustomerAccount(restaurant.slug, restaurant.customerAccountEnabled === true);
+  const [deliveryPoint, setDeliveryPoint] = useState<GeoPoint>();
+  const { data: account, loading: accountLoading, error: accountError, refresh: refreshAccount } = useCustomerAccount(restaurant.slug, restaurant.customerAccountEnabled === true);
+  const favorites = useMenuFavorites(restaurant.id, account?.customer?.id, !accountLoading && (!accountError || Boolean(account)));
+  const [favoritesOnly, setFavoritesOnly] = useState(false);
+  const showFavorites = favoritesOnly && favorites.ready;
   const [rewardId, setRewardId] = useState("");
   const [checkout, setCheckout] = useState<CheckoutRecord | null>(null);
   const [restoredCheckout, setRestoredCheckout] = useState<CheckoutRecord | null>(null);
@@ -221,7 +236,7 @@ export function PublicMenuClient({
   const [hybridMode, setHybridMode] = useState<"table" | "open">(
     table ? "table" : "open",
   );
-  const [paymentMethod, setPaymentMethod] = useState<"CASH" | "ONLINE">(
+  const [paymentMethod, setPaymentMethod] = useState<"CASH" | "ONLINE" | "WALLET">(
     restaurant.paymentMode === "ONLINE_ONLY" ? "ONLINE" : "CASH",
   );
   const [orderState, setOrderState] = useState(createTableOrderInitialState);
@@ -237,7 +252,7 @@ export function PublicMenuClient({
     return item.modifierGroups?.length ? `${copy("از")} ${price}` : price;
   }
 
-  const storageKey = `menu-cart:${restaurant.slug}:${table?.code ?? "walk-in"}`;
+  const storageKey = `menu-cart:${restaurant.slug}:${table?.code ?? "walk-in"}${restaurant.catalogId ? `:catalog:${restaurant.catalogId}` : ""}`;
   const checkoutStorageKey = `menu-checkout:${restaurant.id}:${checkoutScope ?? table?.code ?? ""}`;
   const allItemsById = useMemo(() => new Map(restaurant.categories.flatMap(category => category.menuItems).map(item => [item.id, item])), [restaurant.categories]);
   const availableItemsById = useMemo(() => new Map([...allItemsById].filter(([, item]) => item.isAvailable)), [allItemsById]);
@@ -246,14 +261,13 @@ export function PublicMenuClient({
   const cartChanges = pendingCheckout ? [] : reviewedCart.changes;
   const cartNeedsReview = cartChanges.length > 0;
   const cartEditLocked = checkoutLocked || cartNeedsReview;
-  const menuCategories = useMemo(() => language === "fa" ? restaurant.categories : restaurant.categories.map(category => ({
-    ...category,
-    name: category.translated?.name ?? category.name,
-    description: category.translated?.description ?? category.description,
-    menuItems: category.menuItems.map(item => ({
-      ...item, name: item.translated?.name ?? item.name, description: item.translated?.description ?? item.description,
-    })),
-  })), [language, restaurant.categories]);
+  const menuCategories = useMemo(() => {
+    const displayText = <T extends { name: string; description: string | null; translated?: PublicMenuItem["translated"]; translations?: PublicMenuItem["translations"] }>(entry: T) => {
+      const translated = language === "fa" ? undefined : entry.translations?.[language] ?? (restaurant.menuSecondaryLanguage === language ? entry.translated : undefined);
+      return { ...entry, translated, name: translated?.name ?? entry.name, description: translated?.description ?? entry.description };
+    };
+    return restaurant.categories.map(category => ({ ...displayText(category), menuItems: category.menuItems.map(displayText) }));
+  }, [language, restaurant.categories, restaurant.menuSecondaryLanguage]);
   const displayedItems = useMemo(() => new Map(menuCategories.flatMap(category => category.menuItems).map(item => [item.id, item])), [menuCategories]);
   const searchIndex = useMemo(() => new Map([...displayedItems].map(([id, item]) => {
     const original = allItemsById.get(id);
@@ -301,6 +315,7 @@ export function PublicMenuClient({
           setNote(fields.note);
           setDeliveryAddress(fields.deliveryAddress);
           setDeliveryZoneId(fields.deliveryZoneId);
+          setDeliveryPoint(parseDeliveryPoint(fields.deliveryPoint));
           setDeliveryPostalCode(fields.deliveryPostalCode);
         }
         setFulfillmentType(saved.fulfillmentType);
@@ -343,6 +358,9 @@ export function PublicMenuClient({
       let result: CreateTableOrderState;
       if (request === "place" && record.status === "pending" && record.fields) {
         const form = publicCheckoutForm(record, restaurant.slug, record.fields);
+        const visitId = getVisitId();
+        if (visitId) form.set("menuVisitId", visitId);
+        if (restaurant.catalogId) form.set("catalogId", restaurant.catalogId);
         const guestId = publicCheckoutGuestId(restaurant.id);
         if (guestId) form.set("guestId", guestId);
         result = await createTableOrder(createTableOrderInitialState, form);
@@ -394,7 +412,7 @@ export function PublicMenuClient({
       checkoutInFlight.current = false;
       if (mounted.current) setCheckoutRequest(null);
     }
-  }, [checkoutStorageKey, refreshAccount, refreshMenu, restaurant.id, restaurant.slug, toast, language]);
+  }, [checkoutStorageKey, getVisitId, refreshAccount, refreshMenu, restaurant.catalogId, restaurant.id, restaurant.slug, toast, language]);
 
   useEffect(() => {
     if (!restoredCheckout || !isOnline) return;
@@ -483,18 +501,15 @@ export function PublicMenuClient({
     return menuCategories
       .map((category) => ({
         ...category,
-        menuItems: category.menuItems.filter(item => matchesFoodInfo(item.foodInfo, activeFoodLabel, activeAbsence) &&
+        menuItems: category.menuItems.filter(item => (!showFavorites || favorites.ids.has(item.id)) && matchesFoodInfo(item.foodInfo, activeFoodLabel, activeAbsence) &&
           (!normalizedQuery || searchIndex.get(item.id)?.some(term => term.includes(normalizedQuery)))),
       }))
       .filter((category) => category.menuItems.length > 0);
-  }, [normalizedQuery, menuCategories, searchIndex, activeFoodLabel, activeAbsence]);
-  const visibleCategories =
-    activeCategory === "all"
-      ? filteredCategories
-      : filteredCategories.filter(
-          (category) => category.slug === activeCategory,
-        );
-  const featuredItems = activeCategory === "all" && !normalizedQuery && !foodFiltered
+  }, [normalizedQuery, menuCategories, searchIndex, activeFoodLabel, activeAbsence, showFavorites, favorites.ids]);
+  const visibleCategories = useMemo(() => activeCategory === "all"
+    ? filteredCategories : filteredCategories.filter(category => category.slug === activeCategory),
+  [activeCategory, filteredCategories]);
+  const featuredItems = activeCategory === "all" && !normalizedQuery && !foodFiltered && !showFavorites
     ? menuCategories.flatMap(category => category.menuItems
       .filter(item => item.isFeatured && item.isAvailable && item.imageUrl)
       .map(item => ({ item, category }))).slice(0, 2)
@@ -510,16 +525,36 @@ export function PublicMenuClient({
     0,
   );
   const cartCount = cart.reduce((sum, line) => sum + line.quantity, 0);
+  useEffect(() => {
+    if (!("IntersectionObserver" in window)) return;
+    const observer = new IntersectionObserver(entries => {
+      const viewed = entries.filter(entry => entry.intersectionRatio >= 0.5 && !document.hidden);
+      const ids = viewed.map(entry => entry.target.id.slice("menu-item-".length));
+      for (const { target } of viewed) observer.unobserve(target);
+      for (let index = 0; index < ids.length; index += 30) void trackMenu({ items: ids.slice(index, index + 30) });
+    }, { threshold: 0.5 });
+    document.querySelectorAll("article.menu-item-card[id^='menu-item-']").forEach(card => observer.observe(card));
+    return () => observer.disconnect();
+  }, [visibleCategories, trackMenu]);
   const selectedReward = account?.rewards.find((reward) => reward.id === rewardId && reward.status === "ISSUED" && new Date(reward.expiresAt) > new Date());
   const rewardPricingLines = cart.map((line) => ({ menuItemId: line.id, quantity: line.quantity, unitPriceInCents: line.priceInCents, basePriceInCents: availableItemsById.get(line.id)?.priceInCents ?? 0 }));
   const discount = selectedReward ? rewardDiscount(selectedReward, cartTotal, rewardPricingLines) : 0;
   let deliveryFee = 0, deliveryError = "";
-  try { deliveryFee = quoteDelivery({ ...defaultRestaurantOperations(), deliveryZones: restaurant.deliveryZones ?? [] }, { fulfillmentType, zoneId: deliveryZoneId, postalCode: deliveryPostalCode, subtotal: cartTotal, discount }).fee; }
+  try { deliveryFee = quoteDelivery({ ...defaultRestaurantOperations(), deliveryZones: restaurant.deliveryZones ?? [] }, { fulfillmentType, zoneId: deliveryZoneId, postalCode: deliveryPostalCode, point: deliveryPoint, subtotal: cartTotal, discount }).fee; }
   catch (error) { deliveryError = error instanceof Error ? error.message : "محدودهٔ ارسال را بررسی کنید."; }
   const payableTotal = cartTotal - discount + deliveryFee;
+  const walletAmount = account?.currentWalletBalance ?? 0;
+  const walletReady = Boolean(account?.customer && walletAmount >= payableTotal && payableTotal > 0);
+  const paymentOptions = [
+    ...(restaurant.paymentMode !== "CASH_ONLY" ? [{ label: copy("پرداخت آنلاین"), value: "ONLINE" as const }] : []),
+    ...(restaurant.paymentMode !== "ONLINE_ONLY" ? [{ label: copy("پرداخت نقدی"), value: "CASH" as const }] : []),
+    ...(walletReady || paymentMethod === "WALLET" ? [{ label: copy("کیف پول"), value: "WALLET" as const }] : []),
+  ];
   const accountHref = `/m/${restaurant.slug}/account?returnTo=${encodeURIComponent(menuUrlInLanguage(`/m/${restaurant.slug}/${table?.code ?? "main"}${table ? "" : "?skipTable=1"}`, language))}`;
   const needsTableQr = restaurant.orderingEnabled && restaurant.orderMode === "TABLE" && !table;
   const canOrder = restaurant.orderingEnabled && (!needsTableQr || fulfillmentType !== "DINE_IN");
+  const checkoutStarted = cartCount > 0 && canOrder;
+  useEffect(() => { if (checkoutStarted) void trackMenu({ checkout: true }); }, [checkoutStarted, trackMenu]);
   const showCart = canOrder || checkout !== null || orderState.success || cartNeedsReview;
   const showMobileCart = showCart && Boolean(cartCount > 0 || checkout || orderState.success || cartNeedsReview);
   const showFoodFilters = foodOptions.labels.size > 0 || foodOptions.absences.size > 0;
@@ -550,6 +585,7 @@ export function PublicMenuClient({
     (!phoneRequired || Boolean(customerPhone.trim())) &&
     (fulfillmentType !== "DELIVERY" || deliveryAddress.trim().length >= 5) &&
     (!rewardId || Boolean(selectedReward && discount > 0)) &&
+    (paymentMethod !== "WALLET" || walletReady) &&
     (payableTotal === 0 || paymentMethod !== "ONLINE" || restaurant.paymentsEnabled);
 
   function submitCheckout(event: FormEvent<HTMLFormElement>) {
@@ -569,6 +605,7 @@ export function PublicMenuClient({
       note: text("note"),
       deliveryAddress: text("deliveryAddress"),
       deliveryZoneId: text("deliveryZoneId"),
+      deliveryPoint: text("deliveryPoint") || undefined,
       deliveryPostalCode: text("deliveryPostalCode"),
     };
     const attempt: PendingCheckout = pendingCheckout ? { ...pendingCheckout, fields } : {
@@ -763,11 +800,11 @@ export function PublicMenuClient({
             </div>
             <div
               className={styles.heroTools}
-              data-has-extras={Boolean(restaurant.menuSecondaryLanguage || restaurant.customerAccountEnabled)}
+              data-has-extras={Boolean(availableLanguages.length || restaurant.customerAccountEnabled)}
               dir={menuLanguages[language].direction}
             >
-              {restaurant.menuSecondaryLanguage ? (
-                <MenuLanguageSelect secondary={restaurant.menuSecondaryLanguage} value={language} onChange={selectLanguage} style={fieldStyle} />
+              {availableLanguages.length ? (
+                <MenuLanguageSelect languages={availableLanguages} value={language} onChange={selectLanguage} style={fieldStyle} />
               ) : null}
               {restaurant.customerAccountEnabled ? (
                 <Link href={accountHref} className={styles.heroButton}>
@@ -791,10 +828,13 @@ export function PublicMenuClient({
               <span className={styles.heroChip}><Coffee aria-hidden="true" className="size-3" />{copy("سفارش بدون میز")}</span>
             ) : null}
             <h1 className={styles.heroTitle}><bdi>{restaurant.name}</bdi></h1>
+            {restaurant.catalogName ? <p className="font-semibold" dir="auto">{restaurant.catalogName}</p> : null}
             {descriptionIntro ? <p className={styles.heroDescription}><bdi>{descriptionIntro}</bdi></p> : null}
           </div>
-          {hasRestaurantInfo ? (
-            <div className={styles.heroMeta}>
+          <div className={styles.heroMeta}>
+              {restaurant.reservationUrl ? <RestaurantHeaderLink href={restaurant.reservationUrl} icon={<Clock3 aria-hidden="true" className="size-4" />} label={copy("رزرو میز و رویداد")} /> : null}
+              <RestaurantHeaderLink href={`/m/${restaurant.slug}/reviews`} icon={<MessageSquare aria-hidden="true" className="size-4" />} label={copy("نظر مشتریان")} />
+              {restaurant.publicPageUrl ? <RestaurantHeaderLink href={restaurant.publicPageUrl} icon={<Info aria-hidden="true" className="size-4" />} label={copy("معرفی مجموعه")} /> : null}
               {orderingHours?.length ? (
                 <RestaurantHeaderLink href="#public-menu-hours" icon={<Clock3 aria-hidden="true" className="size-4" />} label={copy("ساعات سفارش‌گیری")}>
                   {orderingHours.length <= 2 ? <OrderingHours windows={orderingHours} language={language} /> : null}
@@ -809,13 +849,33 @@ export function PublicMenuClient({
                   <bdi dir="ltr">{phone}</bdi>
                 </RestaurantHeaderLink>
               ) : null}
-              {!address && !phone && !hasOrderingHours ? (
+              {!address && !phone && !hasOrderingHours && description ? (
                 <RestaurantHeaderLink href="#public-menu-info" icon={<Info aria-hidden="true" className="size-4" />} label={copy("اطلاعات رستوران")} />
               ) : null}
-            </div>
-          ) : null}
+          </div>
         </div>
       </header>
+
+      {restaurant.entryVideoUrl && !table ? <div className={`${styles.shell} pt-4`}>
+        <div className="max-w-xl"><MenuVideo key={restaurant.entryVideoUrl} src={restaurant.entryVideoUrl} poster={restaurant.coverUrl} label={copy("ویدیوی معرفی مجموعه")} language={language} /></div>
+      </div> : null}
+
+      {restaurant.banners?.length ? (
+        <section className={`${styles.shell} pt-5`} aria-label={copy("پیشنهادهای مجموعه")}>
+          <ul className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,15rem),1fr))] gap-3">
+            {restaurant.banners.map(({ id, title, imageUrl, destinationUrl, categorySlug }) => {
+              const className = "block h-full w-full overflow-hidden rounded-xl border text-start focus-visible:outline-2 focus-visible:outline-offset-2";
+              const style = { backgroundColor: surface, borderColor: border, color: effectiveText };
+              const content = <>{imageUrl ? <img alt="" src={imageUrl} className="aspect-[3/1] w-full object-cover" /> : null}<span className="flex min-h-11 items-center px-4 py-2 font-semibold wrap-anywhere" dir="auto">{title}</span></>;
+              return <li key={id}>
+                {categorySlug ? <button type="button" style={style} className={className} onClick={() => { setQuery(""); setFoodLabel(""); setDeclaredAbsence(""); selectCategory(categorySlug); }}>{content}</button>
+                  : destinationUrl ? <a href={destinationUrl} rel="noreferrer" style={style} className={className}>{content}</a>
+                  : <div style={style} className={className}>{content}</div>}
+              </li>;
+            })}
+          </ul>
+        </section>
+      ) : null}
 
       {restaurant.orderMode === "HYBRID" ? (
         <div className={`${styles.shell} pt-4`}>
@@ -922,6 +982,17 @@ export function PublicMenuClient({
                 {menuRefreshing ? <Loader2 aria-hidden="true" className="size-4 animate-spin" /> : <RefreshCw aria-hidden="true" className="size-4" />}
               </button>
             </div>
+            <button
+              aria-pressed={showFavorites}
+              className={`${styles.toolbarButton} min-h-11 justify-self-start disabled:opacity-50`}
+              data-filtered={showFavorites}
+              disabled={!favorites.ready}
+              onClick={() => { setFavoritesOnly(!showFavorites); selectCategory("all"); }}
+              type="button"
+            >
+              <Heart aria-hidden="true" className="size-4" fill={showFavorites ? "currentColor" : "none"} />
+              {copy("علاقه‌مندی‌ها")}
+            </button>
             {showFoodFilters ? (
               <div className={styles.filterPanel} hidden={!foodFiltersOpen} id="public-menu-food-filters">
                 {foodOptions.labels.size ? <label className="grid gap-1 text-xs font-medium" htmlFor="menu-food-label">{copy("برچسب غذای پایه")}
@@ -1020,7 +1091,12 @@ export function PublicMenuClient({
                           cardStyle={theme.cardStyle}
                           key={item.id}
                           price={formatItemPrice(item)}
-                          details={<FoodInfoDisclosure info={item.foodInfo} language={language} mutedColor={mutedText} />}
+                          details={<>
+                            {item.preparationMinutes ? <p className="text-xs leading-6" style={{ color: mutedText }}>
+                              {copy("آماده‌سازی تقریبی")} · {formatLocalizedNumber(item.preparationMinutes, { locale })} {copy("دقیقه")}
+                            </p> : null}
+                            <FoodInfoDisclosure info={item.foodInfo} language={language} mutedColor={mutedText} />
+                          </>}
                           availability={!item.isAvailable ? (
                             <div className="mt-2 text-xs leading-5" style={{ color: mutedText }}>
                               <p className="font-semibold">{copy(availabilityMessage(item))}</p>
@@ -1095,6 +1171,17 @@ export function PublicMenuClient({
                                   {copy("افزودن")}
                                 </button>
                               )}
+                              <button
+                                aria-label={`${copy("ذخیره در علاقه‌مندی‌ها")} · ${item.name}`}
+                                aria-pressed={favorites.ids.has(item.id)}
+                                className="grid size-11 shrink-0 place-items-center rounded-full hover:bg-current/5 disabled:opacity-50"
+                                disabled={!favorites.ready}
+                                onClick={() => favorites.toggle(item.id)}
+                                style={{ color: favorites.ids.has(item.id) ? theme.primaryColor : mutedText }}
+                                type="button"
+                              >
+                                <Heart aria-hidden="true" className="size-4" fill={favorites.ids.has(item.id) ? "currentColor" : "none"} />
+                              </button>
                         </MenuItemCard>
                       );
                     })}
@@ -1112,14 +1199,14 @@ export function PublicMenuClient({
                   style={{ color: theme.primaryColor }}
                 />
                 <h2 className="mt-4 text-lg font-bold">
-                  {activeCategory !== "all" && !normalizedQuery && !foodFiltered
+                  {showFavorites ? copy("علاقه‌مندی مطابق فیلتر پیدا نشد") : activeCategory !== "all" && !normalizedQuery && !foodFiltered
                     ? copy("این دسته‌بندی هنوز آیتمی ندارد")
                     : hasPublishedItems
                       ? copy("موردی پیدا نشد")
                       : copy("منو هنوز آماده نیست")}
                 </h2>
                 <p className="mt-2 text-sm" style={{ color: mutedText }}>
-                  {activeCategory !== "all" && !normalizedQuery && !foodFiltered
+                  {showFavorites ? copy("فیلترها را تغییر دهید یا با دکمهٔ قلب آیتمی را ذخیره کنید.") : activeCategory !== "all" && !normalizedQuery && !foodFiltered
                     ? copy("دسته دیگری را انتخاب کنید یا کمی بعد دوباره بررسی کنید.")
                     : hasPublishedItems
                       ? copy("عبارت جست‌وجو، دسته یا فیلتر غذایی را تغییر دهید.")
@@ -1395,16 +1482,13 @@ export function PublicMenuClient({
               </div>
             ) : null}
 
-            {payableTotal > 0 && restaurant.paymentMode === "BOTH" ? (
+            {payableTotal > 0 && paymentOptions.length > 1 ? (
               <fieldset disabled={pendingCheckout !== null}>
                 <legend className="mb-2 text-xs font-semibold">
                   {copy("روش پرداخت")}
                 </legend>
                 <div className="grid grid-cols-2 gap-2">
-                  {[
-                    { label: copy("پرداخت آنلاین"), value: "ONLINE" as const },
-                    { label: copy("پرداخت نقدی"), value: "CASH" as const },
-                  ].map((option) => (
+                  {paymentOptions.map((option) => (
                     <label
                       className="cursor-pointer border p-3 text-center text-xs font-bold transition"
                       key={option.value}
@@ -1508,9 +1592,9 @@ export function PublicMenuClient({
             {fulfillmentType === "DELIVERY" ? (
               <div>
                 <label className="mb-1.5 block text-xs font-semibold" htmlFor="deliveryAddress">{copy("نشانی تحویل")} <span style={{ color: theme.primaryColor }}>*</span></label>
-                {account?.customer && account.addresses.length ? <select aria-label={copy("انتخاب آدرس ذخیره‌شده")} className="mb-2 min-h-11 w-full border px-3 text-sm" style={fieldStyle} value={account.addresses.find((entry) => entry.address === deliveryAddress)?.id ?? ""} onChange={(event) => { const address = account.addresses.find((entry) => entry.id === event.target.value); setDeliveryAddress(address?.address ?? ""); }}><option value="">{copy("آدرس جدید")}</option>{account.addresses.map((entry) => <option key={entry.id} value={entry.id}>{entry.title}</option>)}</select> : null}
+                {account?.customer && account.addresses.length ? <select aria-label={copy("انتخاب آدرس ذخیره‌شده")} className="mb-2 min-h-11 w-full border px-3 text-sm" style={fieldStyle} value={account.addresses.find((entry) => entry.address === deliveryAddress)?.id ?? ""} onChange={(event) => { const address = account.addresses.find((entry) => entry.id === event.target.value); setDeliveryAddress(address?.address ?? ""); setDeliveryPoint(undefined); }}><option value="">{copy("آدرس جدید")}</option>{account.addresses.map((entry) => <option key={entry.id} value={entry.id}>{entry.title}</option>)}</select> : null}
                 <textarea className="min-h-20 w-full border px-3 py-2 text-sm outline-none focus:ring-2" id="deliveryAddress" maxLength={300} minLength={5} name="deliveryAddress" onChange={(event) => setDeliveryAddress(event.target.value)} placeholder={copy("نشانی دقیق، پلاک و واحد")} required style={{ ...fieldStyle, outlineColor: theme.primaryColor }} value={deliveryAddress} />
-                <DeliveryZoneFields zones={restaurant.deliveryZones ?? []} zoneId={deliveryZoneId} postalCode={deliveryPostalCode} onZoneChange={setDeliveryZoneId} onPostalChange={setDeliveryPostalCode} currency={restaurant.currency} language={language} fieldStyle={fieldStyle} />
+                <DeliveryZoneFields zones={restaurant.deliveryZones ?? []} zoneId={deliveryZoneId} postalCode={deliveryPostalCode} point={deliveryPoint} onPointChange={setDeliveryPoint} onZoneChange={setDeliveryZoneId} onPostalChange={setDeliveryPostalCode} currency={restaurant.currency} language={language} fieldStyle={fieldStyle} />
                 {deliveryError ? <p className="text-xs leading-6" role="status" style={{ color: theme.accentColor }}>{language === "fa" ? deliveryError : copy("محدوده و نشانی ارسال را بررسی کنید.")}</p> : null}
                 {deliveryFee > 0 ? <p className="text-sm">{copy("هزینهٔ ارسال منظور شده")} · {formatMoney(deliveryFee)}</p> : null}
                 {restaurant.customerAccountEnabled ? <Link className="mt-2 inline-block py-2 text-xs underline" style={{ color: theme.primaryColor }} href={accountHref}>{account?.customer ? copy("مدیریت و ذخیرهٔ آدرس‌ها در حساب من") : copy("برای ذخیرهٔ آدرس وارد شوید (اختیاری)")}</Link> : null}

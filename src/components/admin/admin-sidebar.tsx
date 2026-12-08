@@ -8,6 +8,7 @@ import { formatLocalizedNumber } from "@/lib/localization";
 
 const profile = { href: "/admin/profile", label: "پروفایل من", icon: <UserRound aria-hidden="true" size={19} /> };
 const more: WorkspaceLink[] = [
+  { href: "/admin/launch-requests", label: "درخواست‌های راه‌اندازی", icon: <Store aria-hidden="true" size={19} /> },
   { href: "/admin/settings/payment", label: "تنظیمات درگاه", icon: <WalletCards aria-hidden="true" size={19} /> },
   { href: "/admin/customers", label: "مشتریان رستوران‌ها", icon: <UserRound aria-hidden="true" size={19} /> },
   { href: "/admin/errors", label: "خطاهای سیستم", icon: <Bug aria-hidden="true" size={19} /> },

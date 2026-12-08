@@ -1,3 +1,4 @@
+import { planEntitlementWhere } from "@/lib/subscriptions";
 import type { PrismaClient } from "@prisma/client";
 
 type PrismaTransaction = Omit<
@@ -45,7 +46,7 @@ export async function assertRestaurantPlanLimit(
   const subscription = await prismaClient.subscription.findFirst({
     where: {
       restaurantId,
-      status: { in: ["TRIALING", "ACTIVE", "PAST_DUE"] },
+      ...planEntitlementWhere(),
     },
     orderBy: { createdAt: "desc" },
     select: {

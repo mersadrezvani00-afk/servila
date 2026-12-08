@@ -30,6 +30,6 @@ export const POST = withApiErrorHandling<OrderContext>(async (request, context) 
     throw customerError("درخواست بازخورد معتبر نیست.");
   }
   const input = orderFeedbackInput.safeParse(await request.json().catch(() => null));
-  if (!input.success) throw customerError("حداقل یک امتیاز از ۱ تا ۵ وارد کنید.");
+  if (!input.success) throw customerError("یک امتیاز از ۱ تا ۵ یا نظری تا ۴۰۰ نویسه وارد کنید.");
   return NextResponse.json(await submitTrackedOrderFeedback(restaurantSlug, orderId, input.data), { headers: privateHeaders });
 }, { module: "order", trackHealth: false });

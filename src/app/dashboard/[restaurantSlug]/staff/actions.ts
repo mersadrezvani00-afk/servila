@@ -1,4 +1,5 @@
 "use server";
+import { planEntitlementWhere } from "@/lib/subscriptions";
 import { z } from "zod";
 import { hash } from "bcryptjs";
 import { prisma } from "@/lib/prisma";
@@ -25,7 +26,7 @@ export async function saveStaffAccess(form: FormData): Promise<ActionResult> {
       const isActive = form.get("isActive") === "on";
       const membership = membershipId ? await tx.restaurantUser.findFirst({ where: { id: membershipId, restaurantId: access.restaurant.id }, select: { id: true, role: true, userId: true, updatedAt: true, isActive: true, permissions: true } }) : null;
       if (membershipId && (!membership || membership.role === "RESTAURANT_OWNER" || membership.userId === access.user.id || membership.updatedAt.toISOString() !== String(form.get("version")))) throw new Error("INVALID_MEMBER");
-      const plan = await tx.subscription.findFirst({ where: { restaurantId: access.restaurant.id, status: { in: ["ACTIVE", "TRIALING", "PAST_DUE"] } }, orderBy: { createdAt: "desc" }, select: { plan: { select: { maxStaffUsers: true } } } });
+      const plan = await tx.subscription.findFirst({ where: { restaurantId: access.restaurant.id, ...planEntitlementWhere() }, orderBy: { createdAt: "desc" }, select: { plan: { select: { maxStaffUsers: true } } } });
       const limit = plan?.plan.maxStaffUsers;
       if (isActive && !membership?.isActive && limit != null && await tx.restaurantUser.count({ where: { restaurantId: access.restaurant.id, isActive: true, role: { in: ["STAFF", "KITCHEN_STAFF"] } } }) >= limit) throw new Error("STAFF_LIMIT");
       let targetId = membership?.id;

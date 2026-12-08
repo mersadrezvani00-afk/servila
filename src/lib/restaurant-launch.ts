@@ -1,4 +1,5 @@
 import "server-only";
+import { planEntitlementWhere } from "@/lib/subscriptions";
 
 import { paymentProviderIsConfigured } from "@/lib/payments/provider-registry";
 import { prisma } from "@/lib/prisma";
@@ -18,7 +19,7 @@ export async function getRestaurantLaunchProgress(restaurantId: string) {
         menuItems: { where: { isAvailable: true, category: { isActive: true, restaurantId } }, take: 1, select: { id: true } },
         tables: { where: { status: "ACTIVE", publicToken: { not: "" } }, orderBy: [{ code: "asc" }, { id: "asc" }], take: 1, select: { id: true, name: true } },
         subscriptions: {
-          where: { status: { in: ["TRIALING", "ACTIVE", "PAST_DUE"] } }, orderBy: { createdAt: "desc" }, take: 1,
+          where: planEntitlementWhere(), orderBy: { createdAt: "desc" }, take: 1,
           select: { plan: { select: { allowMenuManagement: true, allowTableManagement: true, allowQRCode: true, allowOrdering: true, allowPayments: true } } },
         },
       },

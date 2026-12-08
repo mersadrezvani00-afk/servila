@@ -5,6 +5,7 @@ import type { PublicMenuItem } from "@/lib/public-menu";
 import type { PublicMenuCardStyle } from "@/lib/theme-options";
 import { menuCopy } from "@/lib/guest-menu-copy";
 import type { MenuLanguage } from "@/lib/menu-translations";
+import { ItemMediaPanel } from "./menu-media";
 
 export type MenuItemCardAppearance = {
   surface: string;
@@ -29,7 +30,7 @@ export function MenuItemCard({
   details,
   children,
 }: {
-  item: Pick<PublicMenuItem, "name" | "description" | "imageUrl" | "isFeatured" | "translated">;
+  item: Pick<PublicMenuItem, "name" | "description" | "imageUrl" | "isFeatured" | "translated" | "galleryImageUrls" | "media">;
   language?: MenuLanguage;
   anchorId?: string;
   cardStyle?: PublicMenuCardStyle;
@@ -105,6 +106,7 @@ export function MenuItemCard({
           ) : null}
           {details}
           {availability}
+          <ItemMediaPanel name={item.name} primary={item.imageUrl} gallery={item.galleryImageUrls} media={item.media} language={language} />
         </div>
         <div
           className={`flex max-w-full flex-wrap items-center gap-x-3 gap-y-1 ${compact ? "ms-auto justify-end" : "justify-between pt-1.5"}`}

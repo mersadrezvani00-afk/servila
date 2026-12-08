@@ -145,6 +145,14 @@ test("tenant owner approval, plan and platform gates, shared checkout and locale
       check(await save("item", dish.id, "publish", {}, { language: "ar" }));
       assert.equal((await menu("ar")).dish.translated?.name, "طبق تجريبي");
       assert.equal((await menu("en")).initialLanguage, undefined);
+      const both = form({ restaurantSlug: slug, languageSelection: "multiple" });
+      both.append("languages", "en");
+      both.append("languages", "ar");
+      check(await request(dashboard, () => translation.saveMenuLanguage(both), ownerCookie));
+      assert.deepEqual((await menu()).restaurant.menuLanguages, ["en", "ar"]);
+      assert.equal((await menu("ar")).initialLanguage, "ar");
+      assert.equal((await menu("ar")).dish.translations?.ar?.name, "طبق تجريبي");
+      assert.equal((await menu("en")).dish.translations?.en?.name, "Test main dish");
       check(await select("en"));
       assert.equal((await menu("en")).dish.translated?.name, "Test main dish");
       await hasPlan(false);
@@ -177,6 +185,7 @@ test("tenant owner approval, plan and platform gates, shared checkout and locale
       }
       await prisma.menuItem.update({ where: { id: dish.id }, data: { name: "خوراک آزمایشی با نام تازه" } });
       const changed = await menu("en");
+      assert.equal((await save("item", dish.id, "publish")).success, false);
       assert.equal(changed.dish.translated?.name, undefined);
       assert.equal(changed.dish.translated?.description, "Approved sample description");
       assert.equal(changed.dish.translated?.groups?.[groupId].options?.[optionId], "Tomato sauce");

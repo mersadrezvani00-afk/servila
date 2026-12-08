@@ -55,8 +55,9 @@ test("Printed restaurant and table QR links survive normal restaurant slug chang
     const owner = await prisma.user.create({ data: { email: `${marker}@example.invalid`, passwordHash: "fixture-hash" } });
     ownerId = owner.id;
     await prisma.restaurantUser.create({ data: { restaurantId: restaurant.id, userId: owner.id, role: "RESTAURANT_OWNER" } });
-    const token = await jwt.encode({ secret, salt: "authjs.session-token", token: { id: owner.id } });
-    const cookie = `authjs.session-token=${token}`;
+    const sessionCookie = "mizino.session-token";
+    const token = await jwt.encode({ secret, salt: sessionCookie, token: { id: owner.id } });
+    const cookie = `${sessionCookie}=${token}`;
     const category = await prisma.category.create({ data: { restaurantId: restaurant.id, name: "Fixture dishes", slug: "dishes" } });
     const item = await prisma.menuItem.create({ data: { restaurantId: restaurant.id, categoryId: category.id, name: "Fixture food", slug: "food", priceInCents: 60_000 } });
     const table = await prisma.table.create({ data: { restaurantId: restaurant.id, name: "Fixture table 7", code: "T07" } });

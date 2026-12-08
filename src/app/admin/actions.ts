@@ -865,6 +865,8 @@ async function saveSubscriptionPlanAction(formData: FormData) {
     priceInCents: toOptionalInt(formData.get("priceInCents")) ?? 0,
     currency: toString(formData.get("currency")).toUpperCase() || "USD",
     interval: toString(formData.get("interval")).toUpperCase(),
+    publiclyListed: toBoolean(formData.get("publiclyListed")),
+    signupTrialDays: Number(toString(formData.get("signupTrialDays")) || "0"),
     maxRestaurants: toOptionalInt(formData.get("maxRestaurants")),
     maxCategories: toOptionalInt(formData.get("maxCategories")),
     maxMenuItems: toOptionalInt(formData.get("maxMenuItems")),
@@ -900,6 +902,8 @@ async function saveSubscriptionPlanAction(formData: FormData) {
     priceInCents: data.priceInCents,
     currency: data.currency,
     interval: data.interval,
+    publiclyListed: data.publiclyListed,
+    signupTrialDays: data.signupTrialDays,
     maxRestaurants: data.maxRestaurants ?? null,
     maxCategories: data.maxCategories ?? null,
     maxMenuItems: data.maxMenuItems ?? null,
@@ -1165,9 +1169,12 @@ async function savePaymentAction(formData: FormData) {
   }
 
   const isNew = !data.id;
+  if (data.id && !await prisma.payment.findFirst({
+    where: { id: data.id, walletPurchaseId: null, reservationId: null, provider: { in: ["CASH", "CARD", "MANUAL"] } }, select: { id: true },
+  })) return finish(formData, "error", "این پرداخت فقط از گردش خود به‌روزرسانی می‌شود.");
   const payment = data.id
     ? await prisma.payment.update({
-        where: { id: data.id },
+        where: { id: data.id, provider: { in: ["CASH", "CARD", "MANUAL"] }, AND: [{ walletPurchaseId: null, reservationId: null }] },
         data: payload,
         include: { restaurant: { select: { id: true, slug: true, name: true } } },
       })

@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { normalizeTimeZone } from "./timezone";
+import { deliveryPolygonSchema, deliveryZoneAt, type GeoPoint } from "./delivery-geo";
 const time = z.string().regex(/^(?:[01]\d|2[0-3]):[0-5]\d$/);
 const windowSchema = z.object({ days: z.array(z.number().int().min(0).max(6)).min(1).max(7), start: time, end: time }).strict().refine(value => value.start !== value.end, "شروع و پایان نباید برابر باشند.");
 export const restaurantOperationsSchema = z.object({
@@ -7,7 +8,7 @@ export const restaurantOperationsSchema = z.object({
   pausedUntil: z.string().datetime().nullable(), pauseReason: z.string().trim().max(160), maxActiveOrders: z.number().int().min(1).max(1000).nullable(),
   itemWindows: z.array(z.object({ itemId: z.string().cuid(), windows: z.array(windowSchema).min(1).max(14) }).strict()).max(500),
   menuWindows: z.array(windowSchema).max(28),
-  deliveryZones: z.array(z.object({ id: z.guid(), name: z.string().trim().min(1).max(80), feeInCents: z.number().int().min(0).max(100_000_000), minOrderInCents: z.number().int().min(0).max(100_000_000), etaMinutes: z.number().int().min(5).max(240), postalPrefixes: z.array(z.string().regex(/^\d{2,10}$/)).max(30), enabled: z.boolean() }).strict()).max(30),
+  deliveryZones: z.array(z.object({ id: z.guid(), name: z.string().trim().min(1).max(80), feeInCents: z.number().int().min(0).max(100_000_000), minOrderInCents: z.number().int().min(0).max(100_000_000), etaMinutes: z.number().int().min(5).max(240), postalPrefixes: z.array(z.string().regex(/^\d{2,10}$/)).max(30), enabled: z.boolean(), polygon: deliveryPolygonSchema.optional(), priority: z.number().int().min(0).max(100).optional() }).strict()).max(30),
 }).strict().superRefine((settings, ctx) => {
   if (new Set(settings.itemWindows.map(row => row.itemId)).size !== settings.itemWindows.length || new Set(settings.deliveryZones.map(row => row.id)).size !== settings.deliveryZones.length) ctx.addIssue({ code: "custom", message: "آیتم یا محدودهٔ تکراری مجاز نیست." });
 });
@@ -39,12 +40,12 @@ export function itemAvailableAt(settings: RestaurantOperations, itemId: string, 
   const item = settings.itemWindows.find(row => row.itemId === itemId);
   return !item || withinHours(item.windows, now, timeZone);
 }
-export function quoteDelivery(settings: RestaurantOperations, input: { fulfillmentType: string; zoneId?: string; postalCode?: string; subtotal: number; discount: number }) {
+export function quoteDelivery(settings: RestaurantOperations, input: { fulfillmentType: string; zoneId?: string; postalCode?: string; point?: GeoPoint; subtotal: number; discount: number }) {
   if (input.fulfillmentType !== "DELIVERY") return { fee: 0, snapshot: undefined };
   if (!settings.deliveryZones.length) return { fee: 0, snapshot: undefined }; // Unconfigured restaurants retain their existing delivery flow.
-  const zone = settings.deliveryZones.find(zone => zone.enabled && zone.id === input.zoneId);
+  const zone = deliveryZoneAt(settings.deliveryZones, input.point, input.zoneId);
   if (!zone) throw new Error("محدودهٔ ارسال را انتخاب کنید؛ ارسال خارج از محدوده‌های فعال ممکن نیست.");
   if (zone.postalPrefixes.length && (!/^\d{10}$/.test(input.postalCode ?? "") || !zone.postalPrefixes.some(prefix => input.postalCode!.startsWith(prefix)))) throw new Error("کد پستی با محدودهٔ ارسال انتخاب‌شده مطابقت ندارد.");
   if (input.subtotal - input.discount < zone.minOrderInCents) throw new Error("مبلغ خرید پس از تخفیف از حداقل سفارش این محدوده کمتر است.");
-  return { fee: zone.feeInCents, snapshot: { id: zone.id, name: zone.name, etaMinutes: zone.etaMinutes, postalCode: input.postalCode ?? "", feeInCents: zone.feeInCents } };
+  return { fee: zone.feeInCents, snapshot: { id: zone.id, name: zone.name, etaMinutes: zone.etaMinutes, postalCode: input.postalCode ?? "", feeInCents: zone.feeInCents, ...(zone.polygon && input.point ? { point: input.point } : {}) } };
 }

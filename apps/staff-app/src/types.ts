@@ -14,7 +14,8 @@ export type MenuItem = { id: string; categoryId: string; name: string; descripti
   priceInCents: number; imageUrl: string | null; isAvailable: boolean; isOrderable: boolean;
   modifierGroups: ModifierGroup[]; updatedAt: string };
 export type Category = { id: string; name: string; isActive: boolean; menuItems: MenuItem[] };
-export type Catalog = { restaurant: { id: string; name: string; slug: string; currency: string; locale: string; timezone: string; takeawayEnabled: boolean }; categories: Category[] };
+export type Catalog = { restaurant: { id: string; name: string; slug: string; currency: string; locale: string; timezone: string; takeawayEnabled: boolean }; categories: Category[];
+  offlineCash?: { grant: string; validUntil: string } | null };
 export type Table = { id: string; name: string; code: string; capacity: number | null; status: "ACTIVE" | "DISABLED";
   activeOrderCount: number; readyCount: number; updatedAt: string };
 export type Order = { id: string; orderNumber: number; status: string; note: string | null; customerName: string | null;
@@ -34,4 +35,4 @@ export type StaffMember = { id: string; userId: string; role: string; isActive: 
 export type CartLine = { key: string; id: string; name: string; quantity: number; selections: Selection[]; expectedUnitPriceInCents: number; summary: string };
 export type OrderPayload = { idempotencyKey: string; tableId: string; note: string; customerName: string;
   cart: Array<{ id: string; quantity: number; selections: Selection[]; expectedUnitPriceInCents: number }> };
-export type Tab = "home" | "new" | "orders" | "requests" | "menu" | "more" | "staff" | "tables";
+export type Tab = "home" | "new" | "orders" | "requests" | "menu" | "more" | "staff" | "tables" | "trips";

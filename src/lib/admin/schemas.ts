@@ -84,6 +84,8 @@ export const adminPlanFormSchema = z.object({
   priceInCents: z.number().int().nonnegative(),
   currency: supportedCurrencySchema,
   interval: billingIntervalSchema,
+  publiclyListed: z.boolean().default(false),
+  signupTrialDays: z.number().int().min(0).max(90).default(0),
   maxRestaurants: optionalInt,
   maxCategories: optionalInt,
   maxMenuItems: optionalInt,

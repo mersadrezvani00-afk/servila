@@ -9,6 +9,11 @@ import { refundReviewReason } from "./order-payment-summary";
 import { distinctFeedbackFoods, hasOrderHandoff, type OrderFeedbackInput } from "./order-feedback";
 import { withPaymentTransaction } from "./payments/order-hold";
 import { takeawayWindow, takeawayWindowSelect } from "./takeaway-slots";
+import { addOrderMessage, canSendOrderMessage, orderMessageOrder, orderMessageSelect, type OrderMessageInput } from "./order-conversation";
+import { canRequestQuantityChange, preparationEstimate, requestedLines, type QuantityChangeInput } from "./order-change-options";
+import { requestOrderQuantityChange } from "./order-changes";
+import { storeCustomerPhoto } from "./customer-gallery";
+import { liveCourierHref } from "./courier-tracking";
 const secret = () => process.env.ORDER_TRACKING_SECRET?.trim() || process.env.AUTH_SECRET?.trim() || process.env.NEXTAUTH_SECRET?.trim() || "";
 export function orderTrackingHref(restaurant: { id: string; slug: string }, order: { id: string; createdAt: Date }, now = new Date()) {
   if (secret().length < 32 || order.createdAt.valueOf() + 30 * 86400000 <= now.valueOf()) return null;
@@ -38,18 +43,27 @@ export async function readTrackedOrder(slug: string, orderId: string, token = ""
   const order = await prisma.order.findFirst({
     where,
     select: {
-      id: true, orderNumber: true, status: true, createdAt: true, updatedAt: true, fulfillmentType: true, deliveryStatus: true,
+      id: true, orderNumber: true, status: true, createdAt: true, updatedAt: true, statusEnteredAt: true, fulfillmentType: true, deliveryStatus: true,
+      courierUserId: true, courierStartedAt: true,
       kitchenReleaseAt: true, takeawaySlot: { select: takeawayWindowSelect },
       deliveryFeeInCents: true, subtotalInCents: true, discountInCents: true, totalInCents: true, currency: true, deliveryZoneSnapshot: true,
       onlinePaymentExpiresAt: true, onlinePaymentExpiredAt: true,
-      items: { select: { id: true, menuItemId: true, itemNameSnapshot: true, itemNotes: true, quantity: true, totalPriceInCents: true } },
+      items: { select: { id: true, menuItemId: true, itemNameSnapshot: true, itemNotes: true, quantity: true, totalPriceInCents: true, preparationMinutes: true } },
       feedback: { select: { orderId: true } },
+      messages: { orderBy: orderMessageOrder, select: orderMessageSelect },
+      changeRequests: { orderBy: [{ createdAt: "desc" }, { id: "desc" }], take: 1, select: { id: true, status: true, staffNote: true, proposedSubtotal: true, quantities: true } },
+      _count: { select: { billParts: true } },
+      galleryPhotos: { where: { status: { in: ["PENDING", "PUBLISHED"] } }, take: 1, select: { status: true } },
       payments: { where: { restaurantId: restaurant.id, status: { in: ["SUCCEEDED", "REFUNDED"] } }, select: { status: true, amountInCents: true, currency: true, orderReviewReason: true } },
     },
   });
   if (!order) throw customerError("سفارش در دسترس نیست.", 404);
   const eta = order.deliveryZoneSnapshot as { etaMinutes?: unknown } | null;
   const handoffConfirmed = hasOrderHandoff(order);
+  const prep = preparationEstimate(order.items);
+  const prepMinutes = ["NEW", "PLACED", "ACCEPTED", "PREPARING"].includes(order.status) ? prep : null;
+  const prepStarts = order.status === "ACCEPTED" || order.status === "PREPARING" ? order.statusEnteredAt : null;
+  const change = order.changeRequests[0];
   // No phone, address, note, customer name, provider authority, trace details or staff IDs.
   return {
     restaurantName: restaurant.name, restaurantSlug: restaurant.slug, currency: order.currency, timeZone: restaurant.timezone,
@@ -64,6 +78,18 @@ export async function readTrackedOrder(slug: string, orderId: string, token = ""
     onlinePaymentExpired: Boolean(order.onlinePaymentExpiredAt || (order.status === "AWAITING_PAYMENT" && order.onlinePaymentExpiresAt && order.onlinePaymentExpiresAt <= new Date())),
     paymentReviewRequired: order.payments.some(payment => refundReviewReason(order.status, payment)),
     etaMinutes: typeof eta?.etaMinutes === "number" ? eta.etaMinutes : null,
+    prepMinutes,
+    prepReadyAt: prepMinutes && prepStarts ? new Date(+prepStarts + prepMinutes * 60_000).toISOString() : null,
+    quantityChange: {
+      canRequest: canRequestQuantityChange(order) && order._count.billParts === 0 && change?.status !== "REQUESTED" && change?.status !== "REFUND_REVIEW",
+      latest: change ? { ...change, quantities: requestedLines.parse(change.quantities) } : null,
+    },
+    galleryPhotoStatus: order.galleryPhotos[0]?.status ?? null,
+    courierHref: liveCourierHref(restaurant, order),
+    conversation: {
+      open: canSendOrderMessage(order, order.messages.length),
+      messages: order.messages.map(message => ({ ...message, createdAt: message.createdAt.toISOString() })),
+    },
     items: order.items.map(({ id, itemNameSnapshot, itemNotes, quantity, totalPriceInCents }) =>
       ({ id, itemNameSnapshot, itemNotes, quantity, totalPriceInCents })),
     feedback: {
@@ -73,6 +99,26 @@ export async function readTrackedOrder(slug: string, orderId: string, token = ""
         : [],
     },
   };
+}
+
+export async function submitTrackedOrderMessage(slug: string, orderId: string, token: string, input: OrderMessageInput) {
+  const { restaurant, where } = await trackedOrderAccess(slug, orderId, token);
+  if (!(await prisma.order.findFirst({ where, select: { id: true } }))) throw customerError("سفارش در دسترس نیست.", 404);
+  return addOrderMessage(restaurant.id, orderId, "GUEST", input);
+}
+
+export async function submitTrackedQuantityChange(slug: string, orderId: string, token: string, input: QuantityChangeInput) {
+  const { restaurant, where } = await trackedOrderAccess(slug, orderId, token);
+  if (!(await prisma.order.findFirst({ where, select: { id: true } }))) throw customerError("سفارش در دسترس نیست.", 404);
+  return requestOrderQuantityChange(restaurant.id, orderId, input);
+}
+
+export async function submitTrackedGalleryPhoto(slug: string, orderId: string, token: string, file: File, caption: string) {
+  const { restaurant, where } = await trackedOrderAccess(slug, orderId, token);
+  const order = await prisma.order.findFirst({ where, select: { status: true, fulfillmentType: true, deliveryStatus: true } });
+  if (!order) throw customerError("سفارش در دسترس نیست.", 404);
+  if (!hasOrderHandoff(order)) throw customerError("ارسال عکس پس از تحویل سفارش ممکن است.", 409);
+  return storeCustomerPhoto(restaurant.id, orderId, file, caption);
 }
 
 export async function submitTrackedOrderFeedback(slug: string, orderId: string, input: OrderFeedbackInput) {
@@ -100,7 +146,7 @@ export async function submitTrackedOrderFeedback(slug: string, orderId: string, 
       return { orderId, orderItemId: itemId, menuItemIdSnapshot: item.menuItemId, itemNameSnapshot: item.itemNameSnapshot, rating };
     });
     const saved = await tx.orderFeedback.createMany({
-      data: { orderId, restaurantId: restaurant.id, serviceRating: input.serviceRating },
+      data: { orderId, restaurantId: restaurant.id, serviceRating: input.serviceRating, comment: input.comment, allowPublication: input.allowPublication === true },
       skipDuplicates: true,
     });
     if (saved.count && foodRatings.length) await tx.orderFoodRating.createMany({ data: foodRatings });

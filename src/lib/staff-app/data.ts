@@ -10,6 +10,7 @@ import { qrCashBill, qrCashOrders } from "@/lib/qr-cash-bill";
 import { orderCurrencyNeedsReview, refundReviewReason } from "@/lib/order-payment-summary";
 import { requireAppOwner, requireAppPermission, type StaffIdentity } from "./auth";
 import { StaffApiError } from "./errors";
+import { issueOfflineCashGrant } from "./offline-cash";
 
 export const ACTIVE_ORDER_STATUSES = ["NEW", "PLACED", "ACCEPTED", "PREPARING", "READY"] as const;
 
@@ -29,9 +30,11 @@ export async function appCatalog(identity: StaffIdentity) {
   } });
   const projection = await inventoryAvailability(id, restaurant.timezone, restaurant.currency);
   const settings = restaurantOperations(restaurant.operationsSettings);
+  const shift = identity.permissions.pos && identity.permissions.payments
+    ? await prisma.posShift.findFirst({ where: { restaurantId: id, status: "OPEN" }, select: { id: true } }) : null;
   const { operationsSettings: _settings, categories, ...info } = restaurant;
   void _settings;
-  return { restaurant: info, categories: categories.map(category => ({
+  return { restaurant: info, offlineCash: shift ? issueOfflineCashGrant(identity, shift.id, info.currency) : null, categories: categories.map(category => ({
     ...category, menuItems: category.menuItems.map(item => {
       const stock = projection(item);
       return { id: item.id, categoryId: item.categoryId, name: item.name, description: item.description,

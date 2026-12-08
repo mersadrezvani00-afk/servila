@@ -22,8 +22,9 @@ import type {
 import { withAlpha } from "@/lib/public-menu";
 import { getPublicMenuBackgroundStyle, getPublicMenuColors } from "@/lib/theme-options";
 import { menuCopy, menuUrlInLanguage } from "@/lib/guest-menu-copy";
-import { menuLanguages, type MenuLanguage } from "@/lib/menu-translations";
+import { enabledMenuLanguages, menuLanguages, type MenuLanguage } from "@/lib/menu-translations";
 import { MenuLanguageSelect, useGuestMenuLanguage } from "./menu-language-select";
+import { MenuVideo } from "./menu-media";
 
 type EntryTable = {
   code: string;
@@ -33,21 +34,26 @@ type EntryTable = {
 };
 
 export function TableEntryScreen({
+  catalogPath,
+  fromMenuQr,
   initialLanguage,
   restaurant,
   tables,
   theme,
 }: {
+  catalogPath?: string;
+  fromMenuQr?: boolean;
   initialLanguage?: MenuLanguage;
   restaurant: Pick<
     PublicRestaurantMenu,
-    "coverUrl" | "description" | "logoUrl" | "name" | "orderMode" | "slug" | "takeawayEnabled" | "deliveryEnabled" | "customerAccountEnabled" | "menuSecondaryLanguage"
+    "coverUrl" | "entryVideoUrl" | "description" | "logoUrl" | "name" | "catalogName" | "orderMode" | "slug" | "takeawayEnabled" | "deliveryEnabled" | "customerAccountEnabled" | "menuSecondaryLanguage" | "menuLanguages" | "publicPageUrl" | "reservationUrl"
   >;
   tables: EntryTable[];
   theme: PublicMenuTheme;
 }) {
   const router = useRouter();
-  const { language, select } = useGuestMenuLanguage(restaurant.menuSecondaryLanguage, initialLanguage);
+  const availableLanguages = enabledMenuLanguages(restaurant.menuLanguages, restaurant.menuSecondaryLanguage);
+  const { language, select } = useGuestMenuLanguage(availableLanguages, initialLanguage);
   const copy = (text: string) => menuCopy(language, text);
   const [systemDark, setSystemDark] = useState(false);
   const [hybridChoice, setHybridChoice] = useState<"table" | "open">("table");
@@ -99,7 +105,7 @@ export function TableEntryScreen({
 
   function openWithoutTable() {
     setNavigating(true);
-    router.push(menuUrlInLanguage(`/m/${restaurant.slug}/main?skipTable=1`, language));
+    router.push(menuUrlInLanguage(`${catalogPath ?? `/m/${restaurant.slug}/main`}?skipTable=1${fromMenuQr ? "&src=qr" : ""}`, language));
   }
 
   function selectTable(table: EntryTable) {
@@ -107,7 +113,7 @@ export function TableEntryScreen({
     setSelectedTableId(table.id);
     setNavigating(true);
     router.push(
-      menuUrlInLanguage(`/m/${restaurant.slug}/main?tableId=${encodeURIComponent(table.id)}`, language),
+      menuUrlInLanguage(catalogPath ? `${catalogPath}?table=${encodeURIComponent(table.code)}` : `/m/${restaurant.slug}/main?tableId=${encodeURIComponent(table.id)}`, language),
     );
   }
 
@@ -143,7 +149,7 @@ export function TableEntryScreen({
         style={{ gap: spacing * 1.5 }}
       >
         <header className="flex flex-col items-center text-center">
-          {restaurant.menuSecondaryLanguage ? <div className="mb-4 self-end"><MenuLanguageSelect secondary={restaurant.menuSecondaryLanguage} value={language} onChange={select} style={{ borderColor: border, borderRadius: radius, backgroundColor: surface }} /></div> : null}
+          {availableLanguages.length ? <div className="mb-4 self-end"><MenuLanguageSelect languages={availableLanguages} value={language} onChange={select} style={{ borderColor: border, borderRadius: radius, backgroundColor: surface }} /></div> : null}
           <div
             className="grid size-20 place-items-center overflow-hidden border backdrop-blur"
             style={{
@@ -170,6 +176,7 @@ export function TableEntryScreen({
           <h1 className="mt-5 text-3xl font-black tracking-tight sm:text-4xl" dir="auto">
             {restaurant.name}
           </h1>
+          {restaurant.catalogName ? <p className="mt-2 font-semibold" dir="auto">{restaurant.catalogName}</p> : null}
           <p
             className="mt-3 max-w-xl text-sm leading-7 sm:text-base"
             style={{ color: mutedText }}
@@ -181,6 +188,10 @@ export function TableEntryScreen({
                 : copy("برای شروع سفارش، میز خود را انتخاب کنید.")}
           </p>
         </header>
+
+        {restaurant.entryVideoUrl ? <div className="mx-auto w-full max-w-xl text-center">
+          <MenuVideo key={restaurant.entryVideoUrl} src={restaurant.entryVideoUrl} poster={restaurant.coverUrl} label={copy("ویدیوی معرفی مجموعه")} language={language} />
+        </div> : null}
 
         {restaurant.orderMode === "HYBRID" ? (
           <div
@@ -386,6 +397,8 @@ export function TableEntryScreen({
 
         <footer className="mt-auto text-center text-xs" style={{ color: mutedText }}>
           {restaurant.customerAccountEnabled ? <Link className="mb-3 block py-2 underline" href={`/m/${restaurant.slug}/account`}>{copy("ورود / عضویت مشتری")}</Link> : null}
+          {restaurant.publicPageUrl ? <Link className="mb-3 block py-2 underline" href={restaurant.publicPageUrl}>{copy("معرفی مجموعه")}</Link> : null}
+          {restaurant.reservationUrl ? <Link className="mb-3 block py-2 underline" href={restaurant.reservationUrl}>{copy("رزرو میز و رویداد")}</Link> : null}
           <span className="inline-flex rounded-lg bg-background px-3 py-2">
             <span className="sr-only">{copy("تجربه سفارش سریع و امن با سرویلا")}</span>
             <BrandLogo className="h-auto w-24" language={language === "en" ? "en" : "fa"} decorative />

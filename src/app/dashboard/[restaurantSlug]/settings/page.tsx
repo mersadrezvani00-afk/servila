@@ -184,6 +184,13 @@ export default async function RestaurantSettingsPage({
                 returnTo={`/dashboard/${restaurant.slug}/settings`}
               />
             </ActionModal>
+            <Button asChild variant="outline"><Link href={`/dashboard/${restaurant.slug}/settings/public-page`}>صفحهٔ معرفی مجموعه</Link></Button>
+            <Button asChild variant="outline"><Link href={`/dashboard/${restaurant.slug}/settings/directory`}>فهرست عمومی مجموعه‌ها</Link></Button>
+            <Button asChild variant="outline"><Link href={`/dashboard/${restaurant.slug}/settings/kiosks`}>کیوسک‌های سفارش</Link></Button>
+            <Button asChild variant="outline"><Link href={`/dashboard/${restaurant.slug}/settings/wallet`}>کیف پول و کارت هدیه</Link></Button>
+            <Button asChild variant="outline"><Link href={`/dashboard/${restaurant.slug}/accounting`}>دفتر حسابداری شعب</Link></Button>
+            <Button asChild variant="outline"><Link href={`/dashboard/${restaurant.slug}/menu/media`}>ویدیوی صفحهٔ ورود</Link></Button>
+            <Button asChild variant="outline"><Link href={`/dashboard/${restaurant.slug}/settings/domain`}>دامنهٔ اختصاصی منو</Link></Button>
           </CardContent>
         </Card>
 

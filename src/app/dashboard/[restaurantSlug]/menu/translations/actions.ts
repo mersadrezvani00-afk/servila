@@ -1,12 +1,13 @@
 "use server";
 
 import { Prisma } from "@prisma/client";
-import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import type { ActionResult } from "@/lib/action-result";
 import { AppError } from "@/lib/errors";
 import { readModifierGroups } from "@/lib/menu-modifiers";
-import { readMenuTranslations, secondaryMenuLanguage, sourceMenuTexts, type MenuTranslationTexts } from "@/lib/menu-translations";
+import { enabledMenuLanguages, menuTextFields, readMenuTranslations, secondaryMenuLanguage, sourceMenuTexts, type MenuTranslationTexts } from "@/lib/menu-translations";
+import { suggestMenuTranslation } from "@/lib/menu-translation-suggestions";
+import { claimSecurityAttempt } from "@/lib/auth/security-throttle";
 import { assertRestaurantPlanFeature } from "@/lib/plan-features";
 import { prisma } from "@/lib/prisma";
 import { requireAdminCrossTenantAccess, requireRestaurantOwner } from "@/lib/tenant";
@@ -18,7 +19,7 @@ const translationInput = z.object({
   entityId: z.string().cuid(),
   language: z.enum(["en", "ar"]),
   version: z.string().datetime(),
-  step: z.enum(["draft", "publish"]),
+  step: z.enum(["draft", "publish", "suggest"]),
 });
 
 function translationError(message: string) {
@@ -40,11 +41,6 @@ async function requireTranslationFeature(tx: Prisma.TransactionClient, restauran
   if (!platform?.enableMultiLanguage) throw translationError("منوی چندزبانه در پلتفرم غیرفعال است.");
 }
 
-function refreshMenu(restaurantSlug: string) {
-  revalidatePath(`/dashboard/${restaurantSlug}/menu/translations`);
-  revalidatePath(`/m/${restaurantSlug}/main`);
-}
-
 function actionFailure(error: unknown): ActionResult {
   const message = error instanceof AppError && error.code === "SUB_403"
     ? "ترجمهٔ منو در پلن فعلی در دسترس نیست."
@@ -56,20 +52,35 @@ function actionFailure(error: unknown): ActionResult {
 
 export async function saveMenuLanguage(form: FormData): Promise<ActionResult> {
   const slug = slugSchema.safeParse(form.get("restaurantSlug"));
-  const language = form.get("language") === "fa" ? null : secondaryMenuLanguage(form.get("language"));
-  if (!slug.success || language === undefined) return { success: false, message: "زبان دوم معتبر نیست." };
+  const selected = form.get("languageSelection") === "multiple" ? form.getAll("languages") : form.get("language") === "fa" ? [] : [form.get("language")];
+  const codes = selected.map(secondaryMenuLanguage);
+  if (!slug.success || codes.some(code => !code)) return { success: false, message: "زبان منو معتبر نیست." };
+  const languages = enabledMenuLanguages(codes.filter(code => code !== undefined), null);
   try {
     const access = await translationAccess(slug.data), restaurantId = access.restaurant.id;
     await prisma.$transaction(async tx => {
       await requireTranslationFeature(tx, restaurantId);
-      await tx.restaurant.update({ where: { id: restaurantId }, data: { menuSecondaryLanguage: language } });
-      await tx.auditLog.create({ data: { restaurantId, actorUserId: access.user.id, action: "menu_translation.language_changed", entityType: "Restaurant", entityId: restaurantId, metadata: { language } } });
+      await tx.restaurant.update({ where: { id: restaurantId }, data: { menuLanguages: languages, menuSecondaryLanguage: languages[0] ?? null } });
+      await tx.auditLog.create({ data: { restaurantId, actorUserId: access.user.id, action: "menu_translation.language_changed", entityType: "Restaurant", entityId: restaurantId, metadata: { languages } } });
     });
-    refreshMenu(slug.data);
     return { success: true, message: "زبان منو ذخیره شد." };
   } catch (error) {
     return actionFailure(error);
   }
+}
+
+async function translationRow(tx: Prisma.TransactionClient, entity: "category" | "item", where: { id: string; restaurantId: string; updatedAt: Date }) {
+  const select = { name: true, description: true, menuTranslations: true };
+  const row = entity === "category" ? await tx.category.findFirst({ where, select })
+    : await tx.menuItem.findFirst({ where, select: { ...select, modifierGroups: true } });
+  if (!row) throw translationError("متن منو یا ترجمه تغییر کرده است. صفحه را تازه کنید.");
+  return { source: sourceMenuTexts({ ...row, modifierGroups: "modifierGroups" in row ? readModifierGroups(row.modifierGroups) : undefined }), states: readMenuTranslations(row.menuTranslations) };
+}
+
+async function requirePublishedLanguage(tx: Prisma.TransactionClient, restaurantId: string, language: "en" | "ar") {
+  await requireTranslationFeature(tx, restaurantId);
+  const restaurant = await tx.restaurant.findUniqueOrThrow({ where: { id: restaurantId }, select: { menuSecondaryLanguage: true, menuLanguages: true } });
+  if (!enabledMenuLanguages(restaurant.menuLanguages, restaurant.menuSecondaryLanguage).includes(language)) throw translationError("این زبان فعال نیست. صفحه را تازه کنید.");
 }
 
 function draftTexts(form: FormData, source: MenuTranslationTexts) {
@@ -96,30 +107,40 @@ export async function saveMenuTranslation(form: FormData): Promise<ActionResult>
   const { restaurantSlug, entity, entityId, language, version, step } = parsed.data;
   try {
     const access = await translationAccess(restaurantSlug), restaurantId = access.restaurant.id;
+    const where = { id: entityId, restaurantId, updatedAt: new Date(version) };
+    let suggestion: Awaited<ReturnType<typeof suggestMenuTranslation>> | undefined;
+    if (step === "suggest") {
+      await requirePublishedLanguage(prisma, restaurantId, language);
+      const permitted = await claimSecurityAttempt({ scope: "menu-translation-suggestion", identifier: access.user.id, limit: 40, windowMs: 60 * 60_000 });
+      if (!permitted) throw translationError("تعداد درخواست‌های ترجمه زیاد است. کمی بعد تلاش کنید.");
+      const { source, states } = await translationRow(prisma, entity, where);
+      const current = states[language];
+      if (current && !current.draftSource && !current.published && Object.keys(menuTextFields(current.draft)).length) throw translationError("برای نگه‌داشتن ترجمه‌های قبلی، ابتدا پیش‌نویس فعلی را مرور و ذخیره کنید.");
+      suggestion = await suggestMenuTranslation(source, language, current);
+      if (!suggestion.added) throw translationError("برای بخش‌های باقی‌مانده پیشنهاد تازه‌ای پیدا نشد. می‌توانید متن را دستی وارد کنید.");
+    }
     await prisma.$transaction(async tx => {
-      await requireTranslationFeature(tx, restaurantId);
-      const restaurant = await tx.restaurant.findUniqueOrThrow({ where: { id: restaurantId }, select: { menuSecondaryLanguage: true } });
-      if (restaurant.menuSecondaryLanguage !== language) throw translationError("زبان دوم تغییر کرده است. صفحه را تازه کنید.");
-      const where = { id: entityId, restaurantId, updatedAt: new Date(version) };
-      const select = { name: true, description: true, menuTranslations: true };
-      const row = entity === "category" ? await tx.category.findFirst({ where, select })
-        : await tx.menuItem.findFirst({ where, select: { ...select, modifierGroups: true } });
-      if (!row) throw translationError("متن منو یا ترجمه تغییر کرده است. صفحه را تازه کنید.");
-
-      const source = sourceMenuTexts({ ...row, modifierGroups: "modifierGroups" in row ? readModifierGroups(row.modifierGroups) : undefined });
-      const states = readMenuTranslations(row.menuTranslations), current = states[language];
-      if (step === "publish" && !current) throw translationError("ابتدا پیش‌نویس را ذخیره کنید.");
-      const draft = step === "draft" ? draftTexts(form, source) : current!.draft;
-      states[language] = { draft, published: step === "publish" ? { texts: draft, source } : current?.published ?? null };
+      await requirePublishedLanguage(tx, restaurantId, language);
+      const { source, states } = await translationRow(tx, entity, where);
+      const current = states[language];
+      if (step === "publish") {
+        if (!current) throw translationError("ابتدا پیش‌نویس را ذخیره کنید.");
+        const savedSource = menuTextFields(current.draftSource ?? current.published?.source);
+        const activeSource = menuTextFields(source);
+        if (Object.keys(menuTextFields(current.draft)).some(key => activeSource[key] !== savedSource[key])) {
+          throw translationError("متن اصلی تغییر کرده است. ترجمه را بازبینی کنید و دوباره پیش‌نویس را ذخیره کنید.");
+        }
+      }
+      const draft = suggestion?.draft ?? (step === "publish" ? current?.draft ?? {} : draftTexts(form, source));
+      states[language] = { draft, draftSource: source, published: step === "publish" ? { texts: draft, source } : current?.published ?? null };
       const data = { menuTranslations: states as Prisma.InputJsonObject };
       const changed = entity === "category" ? await tx.category.updateMany({ where, data }) : await tx.menuItem.updateMany({ where, data });
       if (changed.count !== 1) throw translationError("ترجمه هم‌زمان تغییر کرده است. صفحه را تازه کنید.");
       await tx.auditLog.create({
-        data: { restaurantId, actorUserId: access.user.id, action: step === "publish" ? "menu_translation.published" : "menu_translation.draft_saved", entityType: entity === "category" ? "Category" : "MenuItem", entityId, metadata: { language } },
+        data: { restaurantId, actorUserId: access.user.id, action: step === "publish" ? "menu_translation.published" : "menu_translation.draft_saved", entityType: entity === "category" ? "Category" : "MenuItem", entityId, metadata: { language, ...(suggestion ? { suggestedFields: suggestion.added } : {}) } },
       });
     }, { isolationLevel: "Serializable" });
-    refreshMenu(restaurantSlug);
-    return { success: true, message: step === "draft" ? "پیش‌نویس ترجمه ذخیره شد." : "ترجمه تأیید و منتشر شد." };
+    return { success: true, message: step === "publish" ? "ترجمه تأیید و منتشر شد." : suggestion ? "پیشنهاد ترجمه در پیش‌نویس ذخیره شد. متن را بازبینی کنید." : "پیش‌نویس ترجمه ذخیره شد." };
   } catch (error) {
     return actionFailure(error);
   }

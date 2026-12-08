@@ -49,12 +49,12 @@ export default async function DeliveryPage({
   const requestedPage = search?.historyPage;
   return (
     <FeatureGate feature="orders" restaurantId={access.restaurant.id} restaurantSlug={restaurantSlug}>
-      <Content id={access.restaurant.id} slug={restaurantSlug} requestedPage={typeof requestedPage === "string" ? Number(requestedPage) : 1} unassignedOnly={search?.unassigned === "1"} />
+      <Content id={access.restaurant.id} slug={restaurantSlug} canSettle={access.role === "RESTAURANT_OWNER" || access.isSuperAdmin} requestedPage={typeof requestedPage === "string" ? Number(requestedPage) : 1} unassignedOnly={search?.unassigned === "1"} />
     </FeatureGate>
   );
 }
 
-async function Content({ id, slug, requestedPage, unassignedOnly }: { id: string; slug: string; requestedPage: number; unassignedOnly: boolean }) {
+async function Content({ id, slug, requestedPage, unassignedOnly, canSettle }: { id: string; slug: string; requestedPage: number; unassignedOnly: boolean; canSettle: boolean }) {
   const historyWhere = { ...deliveryOrdersWhere(id), deliveryStatus: "DELIVERED" };
   const { restaurant, staff, active, history, total, page, pageCount } = await prisma.$transaction(async tx => {
     const [restaurant, staff, total] = await Promise.all([
@@ -91,6 +91,8 @@ async function Content({ id, slug, requestedPage, unassignedOnly }: { id: string
           <p className="mt-2 text-sm leading-6 text-muted-foreground">خروج سفارش پس از آماده‌شدن ممکن است. وضعیت آشپزخانه و پرداخت از اینجا تغییر نمی‌کند.</p>
         </div>
         {total > 0 ? <Button asChild variant="outline" className="min-h-11"><Link href="#delivery-history">رفتن به سوابق تحویل</Link></Button> : null}
+        <Button asChild variant="outline" className="min-h-11"><Link href={`/dashboard/${slug}/delivery/my-trips`}>سفرهای من</Link></Button>
+        {canSettle ? <Button asChild variant="outline" className="min-h-11"><Link href={`/dashboard/${slug}/delivery/settlements`}>تسویهٔ پیک‌ها</Link></Button> : null}
       </header>
 
       <section aria-labelledby="active-deliveries-title" className="space-y-3">

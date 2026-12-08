@@ -115,6 +115,7 @@ async function RestaurantAnalyticsContent({
       </section>
 
       <div className="flex flex-wrap items-center gap-3">
+        <Link className="rounded-lg border px-3 py-2 text-sm text-primary" href={`/dashboard/${restaurantSlug}/analytics/menu`}>بازدید و تبدیل منو</Link>
         <nav aria-label="واحد پول گزارش" className="flex flex-wrap gap-2">
           {analytics.currencyOptions.map(unit => <Link key={unit} href={`/dashboard/${restaurantSlug}/analytics?period=${period}&currency=${encodeURIComponent(unit)}`}
             aria-current={unit === analytics.reportCurrency ? "page" : undefined}

@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import Link from "next/link";
 import type { LucideIcon } from "lucide-react";
 import { Save, Trash2, Utensils } from "lucide-react";
 
@@ -49,6 +50,7 @@ export type MenuItemRecord = {
   categoryId: string;
   modifierGroups?: unknown;
   foodInfo?: unknown;
+  preparationMinutes?: number | null;
 };
 
 export type RestaurantProfileRecord = {
@@ -278,15 +280,18 @@ export function MenuItemRow({
           </p>
         </div>
       </div>
-      <ActionModal title={`ویرایش ${item.name}`} description="اطلاعات آیتم در چند بخش کوتاه گروه‌بندی شده است." size="xl" trigger="مدیریت آیتم">
-        <MenuItemForm
-          categories={categories}
-          item={item}
-          restaurantSlug={restaurantSlug}
-          onDeleteAction={deleteMenuItem}
-          onSubmitAction={saveMenuItem}
-        />
-      </ActionModal>
+      <div className="flex flex-wrap gap-2">
+        <ActionModal title={`ویرایش ${item.name}`} description="اطلاعات آیتم در چند بخش کوتاه گروه‌بندی شده است." size="xl" trigger="مدیریت آیتم">
+          <MenuItemForm
+            categories={categories}
+            item={item}
+            restaurantSlug={restaurantSlug}
+            onDeleteAction={deleteMenuItem}
+            onSubmitAction={saveMenuItem}
+          />
+        </ActionModal>
+        <Button asChild variant="outline"><Link href={`/dashboard/${restaurantSlug}/menu/media?item=${encodeURIComponent(item.id)}`} aria-label={`عکس و ویدیوی ${item.name}`}>عکس و ویدیو</Link></Button>
+      </div>
     </div>
   );
 }
@@ -334,6 +339,7 @@ export function MenuItemForm({
 
         <FormSection title="۲. قیمت و وضعیت">
           <Field label="مبلغ" name="priceInCents" type="number" defaultValue={item ? String(item.priceInCents) : "0"} />
+          <Field label="زمان تقریبی آماده‌سازی (دقیقه)" name="preparationMinutes" type="number" defaultValue={item?.preparationMinutes?.toString() ?? ""} />
           <Field label="ترتیب نمایش" name="sortOrder" type="number" defaultValue={item ? String(item.sortOrder) : "0"} />
           <CheckboxField label="موجود" name="isAvailable" defaultChecked={item?.isAvailable ?? true} />
           <CheckboxField label="ویژه" name="isFeatured" defaultChecked={item?.isFeatured ?? false} />

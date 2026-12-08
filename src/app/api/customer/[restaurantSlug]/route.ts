@@ -6,6 +6,7 @@ import { accountRestaurant, customerError, getCustomerSession, logoutCustomer, r
 import { claimCustomerReward, getCustomerClubData } from "@/lib/customer-club";
 import { clientIpFromHeaders } from "@/lib/rate-limit";
 import { validBirthday } from "@/lib/customer-account-options";
+import { walletBalance } from "@/lib/customer-wallet";
 
 export const dynamic = "force-dynamic";
 type Context = { params: Promise<{ restaurantSlug: string }> };
@@ -22,7 +23,12 @@ const reply = (body: unknown) => NextResponse.json(body, { headers: { "Cache-Con
 
 export const GET = withApiErrorHandling<Context>(async (_request, context) => {
   const restaurant = await accountRestaurant((await context.params).restaurantSlug);
-  return reply(await getCustomerClubData(restaurant, await getCustomerSession(restaurant.id)));
+  const customer = await getCustomerSession(restaurant.id);
+  const [data, wallet] = await Promise.all([
+    getCustomerClubData(restaurant, customer),
+    customer ? walletBalance({ customerId: customer.id, restaurantId: restaurant.id, currency: restaurant.currency }) : null,
+  ]);
+  return reply({ ...data, currentWalletBalance: Math.min(Number(wallet?.balance ?? 0), Number.MAX_SAFE_INTEGER) });
 }, { module: "auth", trackHealth: false });
 
 export const POST = withApiErrorHandling<Context>(async (request, context) => {

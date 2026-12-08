@@ -110,6 +110,12 @@ export default async function RestaurantBillingPage({
         />
       </section>
 
+      {active?.status === "TRIALING" && active.trialEndsAt ? (
+        <p className="rounded-xl border bg-card px-4 py-3 text-sm" role="status">
+          پایان دورهٔ آزمایشی · {formatLocalizedDateTime(active.trialEndsAt, { locale: "fa-IR", timeZone: "Asia/Tehran" })}
+        </p>
+      ) : null}
+
       <Card>
         <CardHeader>
           <CardTitle className="flex items-center gap-2">

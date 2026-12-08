@@ -6,6 +6,7 @@ import { modifierKey, modifierPrice, money, number, requestId } from "../lib/for
 import { Alert, Button, Empty, Modal } from "./ui";
 import { tableTitle } from "../lib/tables";
 import { itemQuantity, simpleLineKey } from "../lib/workflow";
+import type { OfflineCashPayload } from "../lib/offline-cash";
 
 function ModifierPicker({ item, initial = [], onConfirm, onClose, currency }: { item: MenuItem; initial?: Selection[];
   onConfirm(selections: Selection[]): void; onClose(): void; currency: string }) {
@@ -38,9 +39,11 @@ function ModifierPicker({ item, initial = [], onConfirm, onClose, currency }: { 
   </form></Modal>;
 }
 
-export function OrderComposer({ hidden, catalog, tables, session, server, initialTable, onCreated, onPickTableConsumed }: {
+export function OrderComposer({ hidden, catalog, tables, session, server, initialTable, onCreated, onPickTableConsumed, offline, onOfflineCash }: {
   hidden: boolean; catalog: Catalog; tables: Table[]; session: Session; server: string; initialTable: string | null;
   onCreated(orderNumber: number): void; onPickTableConsumed(): void;
+  offline?: boolean;
+  onOfflineCash?: (payload: OfflineCashPayload, currency: string, names: string[]) => Promise<void>;
 }) {
   const [cart, setCart] = useState<CartLine[]>([]), [tableId, setTableId] = useState("");
   const [note, setNote] = useState(""), [customerName, setCustomerName] = useState("");
@@ -63,6 +66,8 @@ export function OrderComposer({ hidden, catalog, tables, session, server, initia
   const total = cart.reduce((sum, line) => sum + line.quantity * line.expectedUnitPriceInCents, 0);
   const selectedTable = tables.find(table => table.id === tableId);
   const visibleItems = visible.flatMap(category => category.menuItems);
+  const canCaptureOffline = Boolean(offline && !attempt && onOfflineCash && total > 0 && session.permissions.pos && session.permissions.payments &&
+    catalog.offlineCash && Date.parse(catalog.offlineCash.validUntil) > Date.now());
 
   function add(item: MenuItem, selections: Selection[] = [], editingKey?: string) {
     if (locked || !item.isOrderable) return;
@@ -85,7 +90,6 @@ export function OrderComposer({ hidden, catalog, tables, session, server, initia
   }
   async function submit(event: FormEvent) {
     event.preventDefault(); setError("");
-    if (!navigator.onLine) { setError("شبکه قطع است؛ بعد از اتصال دوباره تلاش کنید."); return; }
     if (!cart.length || busy) return;
     if (session.role === "STAFF" && !tableId) { setError("ابتدا میز مشتری را انتخاب کنید."); return; }
     if (!attempt) {
@@ -102,6 +106,19 @@ export function OrderComposer({ hidden, catalog, tables, session, server, initia
     }
     const payload = attempt || { idempotencyKey: requestId(), tableId, note, customerName,
       cart: cart.map(({ id, quantity, selections, expectedUnitPriceInCents }) => ({ id, quantity, selections, expectedUnitPriceInCents })) };
+    if (!navigator.onLine) {
+      if (!canCaptureOffline || !onOfflineCash || !catalog.offlineCash || Date.parse(catalog.offlineCash.validUntil) <= Date.now()) {
+        setError("ثبت نقدی آفلاین به مجوز و فهرست قیمت معتبر صندوق نیاز دارد.");
+        return;
+      }
+      setBusy(true);
+      try {
+        await onOfflineCash({ order: payload, grant: catalog.offlineCash.grant, capturedAt: new Date().toISOString(), amountInCents: total }, currency, cart.map(line => line.name));
+        setCart([]); setNote(""); setCustomerName(""); setTableId(""); setOpen(false);
+      } catch (error) { setError((error as Error).message || "دریافت روی دستگاه ثبت نشد."); }
+      finally { setBusy(false); }
+      return;
+    }
     setAttempt(payload); setBusy(true);
     try {
       const result = await api<{ success: true; message: string; data: { orderNumber: number } }>(server, "orders", session, "POST", payload);
@@ -128,8 +145,12 @@ export function OrderComposer({ hidden, catalog, tables, session, server, initia
         <details className="optional-details"><summary>نام مشتری (اختیاری)</summary><label className="sr-only" htmlFor={`${prefix}-name`}>نام مشتری</label><input id={`${prefix}-name`} maxLength={80} value={customerName} onChange={event => { setCustomerName(event.target.value); setAttempt(null); }} /></details>
       </fieldset>
       <div className="cart-total"><span>جمع سفارش</span><strong>{money(total, currency)}</strong></div>
-      <p className="muted small">دریافت وجه پس از ثبت سفارش، از بخش صورتحساب انجام می‌شود.</p>
-      <Button type="submit" className="button-full button-tall" busy={busy} disabled={!cart.length || !session.permissions.pos}><Check aria-hidden="true" size={19} />{uncertain ? "بررسی نتیجه و تلاش دوباره" : "ثبت و ارسال به آشپزخانه"}</Button>
+      <p className="muted small">{offline
+        ? (canCaptureOffline ? "پس از دریافت وجه نقد، مبلغ را روی دستگاه ثبت کنید. ارسال به آشپزخانه پس از همگام‌سازی انجام می‌شود." : "برای ثبت نقدی آفلاین، فهرست معتبر صندوق و دسترسی دریافت لازم است.")
+        : "دریافت وجه پس از ثبت سفارش، از بخش صورتحساب انجام می‌شود."}</p>
+      <Button type="submit" className="button-full button-tall" busy={busy} disabled={!cart.length || !session.permissions.pos || (offline && !canCaptureOffline)}>
+        <Check aria-hidden="true" size={19} />{offline ? "وجه نقد را دریافت کردم" : uncertain ? "بررسی نتیجه و تلاش دوباره" : "ثبت و ارسال به آشپزخانه"}
+      </Button>
     </form>;
   }
   return <section hidden={hidden} className={"workflow-composer" + (quantity ? " has-cart" : "")} aria-label="سفارش جدید">

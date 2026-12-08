@@ -378,7 +378,7 @@ type PaymentActionItem = {
   orderId: string | null;
   amountInCents: number;
   currency: string;
-  provider: "CASH" | "CARD" | "MANUAL" | "STRIPE" | "ZARINPAL";
+  provider: "CASH" | "CARD" | "MANUAL" | "STRIPE" | "ZARINPAL" | "WALLET";
   providerPaymentId: string | null;
   providerTransactionId: string | null;
   paidAt: Date | null;
@@ -439,7 +439,7 @@ function PaymentForm({
     amountInCents: number;
     currency: string;
     status: "PENDING" | "SUCCEEDED" | "FAILED" | "CANCELED" | "EXPIRED" | "REFUNDED";
-    provider: "CASH" | "CARD" | "MANUAL" | "STRIPE" | "ZARINPAL";
+    provider: "CASH" | "CARD" | "MANUAL" | "STRIPE" | "ZARINPAL" | "WALLET";
     providerPaymentId: string | null;
     providerTransactionId: string | null;
     paidAt: Date | null;

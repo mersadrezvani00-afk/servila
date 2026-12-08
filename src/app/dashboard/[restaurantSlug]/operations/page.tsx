@@ -1,4 +1,5 @@
 import { FeatureGate } from "@/components/dashboard/feature-gate";
+import Link from "next/link";
 import { requireRestaurantOwner, requireAdminCrossTenantAccess } from "@/lib/tenant";
 import { prisma } from "@/lib/prisma";
 import { restaurantOperations } from "@/lib/restaurant-operation-options";
@@ -30,6 +31,7 @@ async function Content({ id, slug }: { id: string; slug: string }) {
   }));
   return <div className="space-y-6" dir="rtl">
     <header><h1 className="text-2xl font-bold">ساعات و تنظیمات ارسال</h1><p className="mt-2 text-sm text-muted-foreground">ساعات پذیرش، تعطیلی، بازه‌های بیرون‌بر و محدوده‌های ارسال.</p></header>
+    <Link className="inline-flex min-h-11 items-center text-primary underline" href={`/dashboard/${slug}/operations/delivery-map`}>ویرایش محدوده‌ها روی نقشه</Link>
     <TakeawaySlotEditor slug={slug} timeZone={restaurant.timezone} enabled={restaurant.takeawayEnabled} slots={slots} />
     <OperationsEditor key={restaurant.updatedAt.toISOString()} slug={slug} version={restaurant.updatedAt.toISOString()} initial={restaurantOperations(restaurant.operationsSettings)} items={restaurant.menuItems} currency={restaurant.currency} timeZone={restaurant.timezone} />
   </div>;

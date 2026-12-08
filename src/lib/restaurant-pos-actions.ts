@@ -1,5 +1,6 @@
 import "server-only";
 
+import { createHash } from "node:crypto";
 import { revalidatePath } from "next/cache";
 import { Prisma } from "@prisma/client";
 import { z } from "zod";
@@ -23,6 +24,7 @@ import { requireKitchenAccess, requireAdminCrossTenantAccess } from "@/lib/tenan
 import { reserveOrderInventory } from "@/lib/inventory";
 import { assertOrderOperations, operationError } from "@/lib/restaurant-operations";
 import { quoteDelivery } from "@/lib/restaurant-operation-options";
+import { parseDeliveryPoint } from "@/lib/delivery-geo";
 import { assertStaffPermission } from "@/lib/staff-permissions";
 import { orderCurrencyNeedsReview } from "@/lib/order-payment-summary";
 
@@ -63,6 +65,7 @@ const posOrderSchema = z
     fulfillmentType: z.enum(["DINE_IN", "TAKEAWAY", "DELIVERY"]),
     deliveryAddress: z.string().trim().max(300),
     deliveryZoneId: z.guid().or(z.literal("")).default(""),
+    deliveryPoint: z.string().max(150).refine(point => Boolean(parseDeliveryPoint(point))).optional(),
     deliveryPostalCode: z.string().regex(/^(?:|\d{10})$/).default(""),
     paymentMethod: z.enum(posPaymentMethods),
     cart: z.array(cartLineSchema).min(1).max(50),
@@ -93,6 +96,7 @@ function readCart(value: string): unknown {
 export async function createPosOrder(
   formData: FormData,
   authorizedAccess?: RestaurantAccess,
+  offlineCash?: { capturedAt: string; amountInCents: number; currency: string; shiftId: string },
 ): Promise<ActionResult<CreatePosOrderData>> {
   const parsed = posOrderSchema.safeParse({
     restaurantSlug: readText(formData, "restaurantSlug"),
@@ -106,6 +110,7 @@ export async function createPosOrder(
     fulfillmentType: readText(formData, "fulfillmentType") || "DINE_IN",
     deliveryAddress: readText(formData, "deliveryAddress"),
     deliveryZoneId: readText(formData, "deliveryZoneId"),
+    deliveryPoint: readText(formData, "deliveryPoint") || undefined,
     deliveryPostalCode: readText(formData, "deliveryPostalCode").replace(/[۰-۹]/g, d => String("۰۱۲۳۴۵۶۷۸۹".indexOf(d))),
     paymentMethod: readText(formData, "paymentMethod") || "UNPAID",
     cart: readCart(readText(formData, "cart")),
@@ -127,6 +132,12 @@ export async function createPosOrder(
     return { success: false, message: "شما مجوز ثبت پرداخت ندارید.", errorCode: "FORBIDDEN" };
   }
   if (access.role === "KITCHEN_STAFF" && parsed.data.customerRewardId) return { success: false, message: "شما مجوز استفاده از پاداش مشتری ندارید." };
+  const offlineFingerprint = offlineCash
+    ? `offline:${createHash("sha256").update(JSON.stringify([access.user.id, parsed.data, offlineCash])).digest("hex")}`
+    : null;
+  function assertOfflineReplay(prior: string | null) {
+    if (offlineFingerprint && prior !== offlineFingerprint) throw operationError("شناسهٔ صندوق آفلاین با اطلاعات دریافت قبلی مطابقت ندارد.");
+  }
 
   try {
     await assertStaffPermission(access, "pos");
@@ -146,6 +157,7 @@ export async function createPosOrder(
           id: true,
           orderNumber: true,
           totalInCents: true,
+          idempotencyPayloadHash: true,
           restaurantId: true,
           tableId: true,
           status: true,
@@ -187,6 +199,7 @@ export async function createPosOrder(
                 id: true,
                 orderNumber: true,
                 totalInCents: true,
+                idempotencyPayloadHash: true,
                 restaurantId: true,
                 tableId: true,
                 status: true,
@@ -200,6 +213,7 @@ export async function createPosOrder(
             });
 
             if (existing) {
+              assertOfflineReplay(existing.idempotencyPayloadHash);
               return {
                 created: false,
                 ...existing,
@@ -261,14 +275,23 @@ export async function createPosOrder(
               if (verified.id !== customer?.id) throw customerError("تخفیف و شمارهٔ تأییدشده با حساب مشتری مطابقت ندارند.", 403);
             }
             const discountInCents = await prepareCustomerDiscount(transaction, { restaurantId: access.restaurant.id, customerId: customer?.id ?? null, rewardId: parsed.data.customerRewardId, currency: restaurant.currency, subtotal: subtotalInCents, pricingLines });
-            let delivery; try { delivery = quoteDelivery(operations, { fulfillmentType: parsed.data.fulfillmentType, zoneId: parsed.data.deliveryZoneId, postalCode: parsed.data.deliveryPostalCode, subtotal: subtotalInCents, discount: discountInCents }); } catch (error) { throw operationError(error instanceof Error ? error.message : "محدودهٔ ارسال معتبر نیست."); }
+            let delivery; try { delivery = quoteDelivery(operations, { fulfillmentType: parsed.data.fulfillmentType, zoneId: parsed.data.deliveryZoneId, postalCode: parsed.data.deliveryPostalCode, point: parseDeliveryPoint(parsed.data.deliveryPoint), subtotal: subtotalInCents, discount: discountInCents }); } catch (error) { throw operationError(error instanceof Error ? error.message : "محدودهٔ ارسال معتبر نیست."); }
             const totalInCents = subtotalInCents - discountInCents + delivery.fee;
             if (totalInCents > 2_147_483_647) throw operationError("مبلغ سفارش از سقف مجاز بیشتر است.");
+            if (offlineCash) {
+              if (parsed.data.paymentMethod !== "CASH" || totalInCents !== offlineCash.amountInCents || restaurant.currency !== offlineCash.currency) {
+                throw operationError("مبلغ یا واحد پول با دریافت آفلاین یکسان نیست. مورد را در صندوق بررسی کنید.");
+              }
+              const shift = await transaction.$queryRaw<{ id: string }[]>`SELECT id FROM "PosShift" WHERE id=${offlineCash.shiftId} AND "restaurantId"=${access.restaurant.id}
+                AND currency=${offlineCash.currency} AND status='OPEN' FOR UPDATE`;
+              if (!shift.length) throw operationError("شیفت دریافت آفلاین بسته شده است. مبلغ را با مدیر صندوق بررسی کنید.");
+            }
             const order = await transaction.order.create({
               data: {
                 currency: restaurant.currency,
                 restaurantId: access.restaurant.id,
                 idempotencyKey: parsed.data.idempotencyKey,
+                idempotencyPayloadHash: offlineFingerprint,
                 tableId: table?.id ?? null,
                 status: "NEW",
                 orderNumber: (lastOrder?.orderNumber ?? 0) + 1,
@@ -322,7 +345,7 @@ export async function createPosOrder(
                 entityType: "Payment",
                 entityId: payment.id,
                 restaurantId: access.restaurant.id,
-                metadata: { orderId: order.id, method: parsed.data.paymentMethod },
+                metadata: { orderId: order.id, method: parsed.data.paymentMethod, ...(offlineCash ? { offlineCash } : {}) },
               },
             });
 
@@ -336,6 +359,7 @@ export async function createPosOrder(
           if (error.code === "P2002") {
             const existing = await findExistingOrder();
             if (existing) {
+              assertOfflineReplay(existing.idempotencyPayloadHash);
               createdOrder = {
                 created: false,
                 ...existing,

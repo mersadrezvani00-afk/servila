@@ -32,6 +32,10 @@ export const orderFeedbackInput = z.object({
   token: z.string().max(100).default(""),
   serviceRating: rating.optional(),
   foods: z.array(z.object({ itemId: z.string().cuid(), rating }).strict()).max(50).default([]),
-}).strict().refine(input => input.serviceRating !== undefined || input.foods.length > 0);
+  comment: z.string().trim().min(1).max(400).optional(),
+  allowPublication: z.boolean().optional(),
+}).strict()
+  .refine(input => input.serviceRating !== undefined || input.foods.length > 0 || Boolean(input.comment))
+  .refine(input => !input.allowPublication || Boolean(input.comment));
 
 export type OrderFeedbackInput = z.output<typeof orderFeedbackInput>;

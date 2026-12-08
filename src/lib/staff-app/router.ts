@@ -2,12 +2,13 @@ import "server-only";
 import { Prisma } from "@prisma/client";
 import { z } from "zod";
 import { AppError } from "@/lib/errors";
+import { advanceOwnCourierTrip, courierPointInput, listCourierTrips, recordCourierPosition } from "@/lib/courier-tracking";
 import { assertRestaurantPlanFeature } from "@/lib/plan-features";
 import { prisma } from "@/lib/prisma";
 import { StaffApiError } from "./errors";
 import { loginStaffApp, requireStaffIdentity, revokeStaffToken, staffSessionView, switchStaffRestaurant } from "./auth";
 import { appCatalog, appOrders, appRequests, appStaff, appSummary, appTables } from "./data";
-import { changeAppOrderStatus, changeAppRequest, collectAppPayment, createAppCategory, placeAppOrder, saveAppMenuItem, saveAppStaff, saveAppTable } from "./mutations";
+import { changeAppOrderStatus, changeAppRequest, collectAppPayment, createAppCategory, placeAppOrder, saveAppMenuItem, saveAppStaff, saveAppTable, syncOfflineCashOrder } from "./mutations";
 import { appEvents } from "./events";
 
 const localOrigins = ["http://localhost:5174", "http://127.0.0.1:5174", "http://localhost:4173", "http://127.0.0.1:4173"];
@@ -49,6 +50,20 @@ async function route(request: Request, segments: string[]) {
   if (path === "tables" && method === "GET") return Response.json({ tables: await appTables(identity) });
   if (path === "orders" && method === "GET") return Response.json(await appOrders(identity, new URL(request.url)));
   if (path === "orders" && method === "POST") return Response.json(await placeAppOrder(identity, await jsonBody(request)), { status: 201 });
+  if (path === "orders/offline-cash" && method === "POST") return Response.json(await syncOfflineCashOrder(identity, await jsonBody(request)), { status: 201 });
+  if (segments[0] === "courier") {
+    const { restaurant, user } = identity.access;
+    await assertRestaurantPlanFeature(prisma, restaurant.id, "orders");
+    if (path === "courier" && method === "GET") return Response.json({ trips: await listCourierTrips(restaurant.id, user.id) });
+    if (method === "POST" && segments.length === 3) {
+      const orderId = z.cuid().parse(segments[1]);
+      if (segments[2] === "position") return Response.json({ saved: await recordCourierPosition(restaurant.id, orderId, user.id, courierPointInput.parse(await jsonBody(request))) });
+      if (segments[2] === "status") {
+        const { next } = z.object({ next: z.enum(["OUT_FOR_DELIVERY", "DELIVERED"]) }).strict().parse(await jsonBody(request));
+        return Response.json({ saved: await advanceOwnCourierTrip(restaurant.id, orderId, user.id, next) });
+      }
+    }
+  }
   if (path === "summary" && method === "GET") return Response.json(await appSummary(identity));
   if (path === "requests" && method === "GET") return Response.json({ requests: await appRequests(identity) });
   if (path === "staff" && method === "GET") return Response.json({ staff: await appStaff(identity) });

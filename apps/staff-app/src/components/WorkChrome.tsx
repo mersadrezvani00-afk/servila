@@ -2,7 +2,7 @@ import { BellRing, ClipboardList, LayoutDashboard, MoreHorizontal, Plus, Refresh
 import type { Tab } from "../types";
 import { number } from "../lib/format";
 
-export const workTitles: Partial<Record<Tab, string>> = { new: "سفارش جدید", orders: "سفارش‌ها", requests: "درخواست‌ها" };
+export const workTitles: Partial<Record<Tab, string>> = { new: "سفارش جدید", orders: "سفارش‌ها", requests: "درخواست‌ها", trips: "سفرهای من" };
 
 export function WorkHeader({ title, restaurant, connected, online, loading, onRefresh, onAccount }: {
   title: string; restaurant: string; connected: boolean; online: boolean; loading: boolean;

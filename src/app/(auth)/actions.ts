@@ -195,7 +195,7 @@ export async function verifyRegistration(_previousState: AuthActionState, formDa
         email: pending.email, emailVerified: new Date(), name: pending.name, passwordHash: pending.passwordHash,
         restaurantUsers: { create: { role: "RESTAURANT_OWNER", restaurantId: restaurant.id } },
       } });
-      await createDefaultRestaurantSubscription(tx, restaurant.id);
+      await createDefaultRestaurantSubscription(tx, restaurant.id, "signup");
       await tx.auditLog.create({ data: {
         actorUserId: user.id, action: "restaurant.created", entityType: "Restaurant", entityId: restaurant.id,
         restaurantId: restaurant.id, metadata: { source: "registration", slug: restaurant.slug },

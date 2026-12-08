@@ -77,6 +77,7 @@ enum PaymentProvider {
   STRIPE
   ZARINPAL
   MANUAL
+  WALLET
 }
 
 enum OrderPaymentReviewReason {
@@ -206,8 +207,21 @@ model User {
 }
 
 model Restaurant {
+  menuVisits      MenuVisit[]
+  directoryListing RestaurantDirectoryListing?
+  kiosks           RestaurantKiosk[]
+  accountingBranch AccountingBranch?
+  reservationSettings Json?
+  reservations    Reservation[]
+  reservationEvents ReservationEvent[]
   id              String                    @id @default(cuid())
   name            String
+  launchRequests  RestaurantLaunchRequest[]
+  publicPage      RestaurantPublicPage?
+  customDomain    RestaurantCustomDomain?
+  menuBanners     MenuBanner[]
+  menuMedia       MenuMediaAsset[]
+  menus           RestaurantMenu[]
   slug            String                    @unique
   description     String?
   logoUrl         String?
@@ -217,6 +231,7 @@ model Restaurant {
   currency        String                    @default("USD")
   locale          String                    @default("en-US")
   menuSecondaryLanguage String?
+  menuLanguages   String[] @default([])
   timezone        String                    @default("UTC")
   status          RestaurantStatus          @default(ACTIVE)
   orderMode       RestaurantOrderMode       @default(TABLE)
@@ -225,6 +240,7 @@ model Restaurant {
   takeawayEnabled Boolean                   @default(false)
   deliveryEnabled Boolean                   @default(false)
   customerAccountEnabled Boolean            @default(false)
+  walletPurchasesEnabled Boolean            @default(false)
   customerLoginTemplateId String?
   loyaltySettings Json?
   operationsSettings Json?
@@ -259,6 +275,112 @@ model Restaurant {
   @@index([status])
   @@index([slug, status])
   @@index([createdAt])
+}
+
+enum RestaurantDomainStatus {
+  PENDING_DNS
+  PENDING_TLS
+  ACTIVE
+}
+
+model RestaurantCustomDomain {
+  id               String                 @id @default(cuid())
+  restaurantId     String                 @unique
+  restaurant       Restaurant             @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+  hostname         String
+  verificationCode String
+  status           RestaurantDomainStatus @default(PENDING_DNS)
+  dnsVerifiedAt    DateTime?
+  tlsVerifiedAt    DateTime?
+  updatedAt        DateTime               @updatedAt
+
+  @@index([hostname, status])
+}
+
+model RestaurantDirectoryListing {
+  restaurantId String     @id
+  city         String
+  venueType    String
+  imageUrl     String
+  isPublished  Boolean    @default(false)
+  updatedAt    DateTime   @updatedAt
+  restaurant   Restaurant @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+
+  @@index([isPublished, venueType])
+}
+
+model RestaurantMenu {
+  id           String     @id @default(cuid())
+  restaurantId String
+  restaurant   Restaurant @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+  name         String
+  slug         String
+  categoryIds  String[]   @default([])
+  days         Int[]      @default([])
+  opensAt      String?
+  closesAt     String?
+  isPublished  Boolean    @default(false)
+  updatedAt    DateTime   @updatedAt
+
+  @@unique([restaurantId, slug])
+}
+
+model MenuBanner {
+  id            String     @id @default(cuid())
+  restaurantId  String
+  restaurant    Restaurant @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+  title         String
+  imageUrl      String?
+  categoryId    String?
+  destinationUrl String?
+  startDate     String?
+  endDate       String?
+  sortOrder     Int        @default(0)
+  isActive      Boolean    @default(false)
+  updatedAt     DateTime   @updatedAt
+
+  @@index([restaurantId, sortOrder])
+}
+
+model RestaurantPublicPage {
+  restaurantId String     @id
+  restaurant   Restaurant @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+  isPublished  Boolean    @default(false)
+  introduction String     @default("")
+  services     String[]
+  gallery      String[]
+  websiteUrl   String?
+  instagramUrl String?
+  telegramUrl  String?
+  mapUrl       String?
+}
+
+enum RestaurantLaunchRequestStatus {
+  REQUESTED
+  IN_PROGRESS
+  READY
+  DELIVERED
+  CANCELLED
+}
+
+model RestaurantLaunchRequest {
+  id           String                        @id @default(cuid())
+  restaurantId String
+  restaurant   Restaurant                    @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+  status       RestaurantLaunchRequestStatus @default(REQUESTED)
+  businessType String
+  branchCount  Int
+  contactPhone String
+  services     String[]
+  notes        String?
+  staffNotes   String?
+  fileName     String?
+  fileData     Bytes?
+  createdAt    DateTime                      @default(now())
+  updatedAt    DateTime                      @updatedAt
+
+  @@index([restaurantId, createdAt])
+  @@index([status, updatedAt])
 }
 
 model RestaurantUser {
@@ -412,7 +534,10 @@ model MenuItem {
   description  String?
   menuTranslations Json?
   imageUrl     String?
+  galleryImageUrls String[] @default([])
+  media        MenuMediaAsset[]
   priceInCents Int
+  preparationMinutes Int?
   modifierGroups Json?
   foodInfo     Json?
   inventoryRecipe Json?
@@ -433,6 +558,27 @@ model MenuItem {
   @@index([restaurantId, isFeatured])
 }
 
+enum MenuMediaKind {
+  VIDEO
+  IOS_MODEL
+  ANDROID_MODEL
+}
+
+model MenuMediaAsset {
+  id           String        @id @default(uuid())
+  slot         String        @unique
+  restaurantId String
+  itemId       String?
+  kind         MenuMediaKind
+  sizeBytes    Int
+  data         Bytes
+  restaurant   Restaurant    @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+  item         MenuItem?     @relation(fields: [itemId], references: [id], onDelete: Cascade)
+
+  @@index([restaurantId, itemId])
+  @@index([itemId])
+}
+
 model MenuImportBatch {
   id           String     @id @default(cuid())
   restaurantId String
@@ -450,6 +596,7 @@ model MenuImportBatch {
 }
 
 model Table {
+  reservations    Reservation[]
   id             String          @id @default(cuid())
   name           String
   code           String
@@ -516,6 +663,10 @@ model TableSession {
 }
 
 model Order {
+  menuVisitId     String?
+  menuVisit       MenuVisit? @relation(fields: [menuVisitId], references: [id], onDelete: SetNull)
+  kioskId         String? @db.Uuid
+  kiosk           RestaurantKiosk? @relation(fields: [kioskId], references: [id], onDelete: SetNull)
   id              String        @id @default(cuid())
   idempotencyKey  String?
   idempotencyPayloadHash String?
@@ -540,6 +691,9 @@ model Order {
   deliveryZoneSnapshot Json?
   courierUserId String?
   deliveryStatus String?
+  courierStartedAt DateTime?
+  courierPosition CourierPosition?
+  courierSettlement CourierSettlement?
   fulfilledAt     DateTime?
   subtotalInCents Int           @default(0)
   taxInCents      Int           @default(0)
@@ -555,6 +709,9 @@ model Order {
   tableSession    TableSession? @relation(fields: [tableSessionId], references: [id], onDelete: SetNull)
   items           OrderItem[]
   feedback        OrderFeedback?
+  messages        OrderMessage[]
+  changeRequests  OrderChangeRequest[]
+  galleryPhotos   CustomerGalleryPhoto[]
   payments        Payment[]
   inventoryAllocations InventoryAllocation[]
   billParts PosBillPart[]
@@ -575,7 +732,168 @@ model Order {
   @@index([restaurantId, tableSessionId])
   @@index([createdAt])
   @@index([status, onlinePaymentExpiresAt])
+  @@index([menuVisitId])
   @@map("orders")
+}
+
+model CourierPosition {
+  orderId      String   @id
+  restaurantId String
+  latitude     Float
+  longitude    Float
+  accuracy     Float?
+  receivedAt   DateTime
+  order        Order    @relation(fields: [orderId, restaurantId], references: [id, restaurantId], onDelete: Cascade)
+
+  @@unique([orderId, restaurantId])
+}
+
+model CourierSettlement {
+  id             String   @id @default(cuid())
+  orderId        String   @unique
+  restaurantId   String
+  courierUserId  String
+  currency       String
+  wageInCents    Int
+  cashInCents    Int
+  recordedById   String
+  shiftId        String?
+  cashReceiptId  String?
+  wageMovementId String?
+  settledAt      DateTime?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+  order          Order    @relation(fields: [orderId, restaurantId], references: [id, restaurantId], onDelete: Cascade)
+  adjustments    CourierSettlementAdjustment[]
+
+  @@unique([orderId, restaurantId])
+  @@index([restaurantId, settledAt])
+}
+
+model CourierSettlementAdjustment {
+  id            String   @id @db.Uuid
+  settlementId  String
+  shiftId       String
+  actorUserId   String
+  wageDelta     Int
+  cashDelta     Int
+  movementId    String?
+  reason        String
+  createdAt     DateTime @default(now())
+  settlement    CourierSettlement @relation(fields: [settlementId], references: [id], onDelete: Cascade)
+
+  @@index([settlementId, createdAt])
+}
+
+enum MenuVisitSource {
+  LINK
+  MENU_QR
+  TABLE_QR
+}
+
+model RestaurantKiosk {
+  id           String     @id @default(uuid()) @db.Uuid
+  restaurantId String
+  name         String
+  enabled      Boolean    @default(true)
+  allowCash    Boolean    @default(true)
+  allowOnline  Boolean    @default(false)
+  idleSeconds  Int        @default(120)
+  restaurant   Restaurant @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+  orders       Order[]
+
+  @@index([restaurantId])
+}
+
+model AccountingBook {
+  id        String @id @default(cuid())
+  ownerId   String @unique
+  name      String
+  currency  String
+  timezone  String
+  accounts  Json
+  branches  AccountingBranch[]
+  journals  AccountingJournal[]
+  periods   AccountingPeriod[]
+  reconciliations AccountingReconciliation[]
+}
+
+model AccountingBranch {
+  restaurantId String @id
+  bookId       String
+  restaurant   Restaurant @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+  book         AccountingBook @relation(fields: [bookId], references: [id], onDelete: Cascade)
+
+  @@index([bookId])
+}
+
+model AccountingJournal {
+  id           String   @id @default(cuid())
+  bookId       String
+  restaurantId String
+  dateKey      String   @db.VarChar(10)
+  sourceKey    String
+  sourceType   String
+  sourceId     String?
+  debit        String
+  credit       String
+  amount       BigInt
+  memo         String
+  correctionOf String?
+  actorUserId  String
+  createdAt    DateTime @default(now())
+  book         AccountingBook @relation(fields: [bookId], references: [id], onDelete: Cascade)
+
+  @@unique([bookId, sourceKey])
+  @@index([bookId, dateKey, restaurantId])
+}
+
+model AccountingPeriod {
+  bookId      String
+  month       String @db.VarChar(7)
+  closedAt    DateTime @default(now())
+  actorUserId String
+  book        AccountingBook @relation(fields: [bookId], references: [id], onDelete: Cascade)
+
+  @@id([bookId, month])
+}
+
+model AccountingReconciliation {
+  id           String @id @db.Uuid
+  bookId       String
+  restaurantId String
+  month        String @db.VarChar(7)
+  expectedNet  BigInt
+  statementNet BigInt
+  reference    String
+  actorUserId  String
+  createdAt    DateTime @default(now())
+  book         AccountingBook @relation(fields: [bookId], references: [id], onDelete: Cascade)
+
+  @@index([bookId, month, restaurantId])
+}
+
+model MenuVisit {
+  id           String          @id @default(cuid())
+  restaurantId String
+  dayKey       String          @db.VarChar(10)
+  visitorKey   String          @db.Char(64)
+  source       MenuVisitSource
+  checkoutAt   DateTime?
+  restaurant   Restaurant      @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+  items        MenuItemView[]
+  orders       Order[]
+
+  @@unique([restaurantId, dayKey, source, visitorKey], name: "visitDay")
+  @@index([restaurantId, dayKey, source])
+}
+
+model MenuItemView {
+  visitId String
+  itemId  String
+  visit   MenuVisit @relation(fields: [visitId], references: [id], onDelete: Cascade)
+
+  @@id([visitId, itemId])
 }
 
 model TakeawaySlot {
@@ -611,6 +929,8 @@ model CustomerAccount {
   createdAt        DateTime @default(now())
   updatedAt        DateTime @updatedAt
   restaurant       Restaurant @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+  wallets          CustomerWallet[]
+  walletPurchases  WalletPurchase[]
   sessions         CustomerSession[]
   addresses        CustomerAddress[]
   rewards          CustomerReward[]
@@ -805,6 +1125,7 @@ model CustomerPointEntry {
 model OrderItem {
   id                String    @id @default(cuid())
   quantity          Int
+  preparationMinutes Int?
   unitPriceInCents  Int
   totalPriceInCents Int
   itemNameSnapshot  String
@@ -823,16 +1144,104 @@ model OrderItem {
   @@unique([id, orderId])
 }
 
+enum GalleryPhotoStatus {
+  PENDING
+  PUBLISHED
+  REJECTED
+  REMOVED
+}
+
+model CustomerGalleryPhoto {
+  id           String             @id @default(uuid()) @db.Uuid
+  restaurantId String
+  orderId      String
+  status       GalleryPhotoStatus @default(PENDING)
+  image        Bytes?
+  caption      String
+  createdAt    DateTime           @default(now())
+  moderatedAt  DateTime?
+  order        Order              @relation(fields: [orderId, restaurantId], references: [id, restaurantId], onDelete: Cascade)
+  responses    CustomerGalleryResponse[]
+
+  @@index([restaurantId, status, createdAt])
+  @@index([orderId])
+}
+
+model CustomerGalleryResponse {
+  photoId            String   @db.Uuid
+  browserKey         String   @db.Char(64)
+  liked              Boolean  @default(false)
+  comment            String?
+  commentPublishedAt DateTime?
+  reportReason       String?
+  reportAt           DateTime?
+  reportResolvedAt   DateTime?
+  updatedAt          DateTime @updatedAt
+  photo              CustomerGalleryPhoto @relation(fields: [photoId], references: [id], onDelete: Cascade)
+
+  @@id([photoId, browserKey])
+  @@index([photoId, commentPublishedAt])
+}
+
+enum OrderChangeStatus {
+  REQUESTED
+  APPLIED
+  DECLINED
+  REFUND_REVIEW
+}
+
+model OrderChangeRequest {
+  id             String            @id @db.Uuid
+  orderId        String
+  restaurantId   String
+  status         OrderChangeStatus @default(REQUESTED)
+  quantities     Json
+  orderVersion   DateTime
+  proposedSubtotal Int
+  staffNote      String?
+  createdAt      DateTime          @default(now())
+  decidedAt      DateTime?
+  decidedById    String?
+  order          Order             @relation(fields: [orderId, restaurantId], references: [id, restaurantId], onDelete: Cascade)
+
+  @@index([orderId, createdAt])
+}
+
+enum OrderMessageSender {
+  GUEST
+  STAFF
+}
+
+model OrderMessage {
+  id           String             @id @default(cuid())
+  orderId      String
+  restaurantId String
+  sender       OrderMessageSender
+  requestId    String             @db.Uuid
+  body         String
+  createdAt    DateTime           @default(now())
+  staffReadAt  DateTime?
+  order        Order              @relation(fields: [orderId, restaurantId], references: [id, restaurantId], onDelete: Cascade)
+
+  @@unique([orderId, sender, requestId])
+  @@index([orderId, createdAt])
+  @@index([orderId, sender, staffReadAt])
+}
+
 model OrderFeedback {
   orderId       String   @id
   restaurantId  String
   serviceRating Int?
+  comment       String?
+  allowPublication Boolean @default(false)
+  publishedAt   DateTime?
   createdAt     DateTime @default(now())
   order         Order    @relation(fields: [orderId, restaurantId], references: [id, restaurantId], onDelete: Cascade)
   foodRatings   OrderFoodRating[]
 
   @@unique([orderId, restaurantId])
   @@index([restaurantId, createdAt])
+  @@index([restaurantId, publishedAt])
 }
 
 model OrderFoodRating {
@@ -855,6 +1264,8 @@ model SubscriptionPlan {
   priceInCents       Int
   currency           String          @default("USD")
   interval           BillingInterval
+  publiclyListed     Boolean         @default(false)
+  signupTrialDays    Int             @default(0)
   maxRestaurants     Int?
   maxCategories      Int?
   maxMenuItems       Int?
@@ -907,7 +1318,112 @@ model Subscription {
   @@index([providerSubscriptionId])
 }
 
+enum ReservationStatus {
+  HELD
+  CONFIRMED
+  CANCELLED
+  EXPIRED
+  CHECKED_IN
+}
+
+model ReservationEvent {
+  id           String @id @default(cuid())
+  restaurantId String
+  restaurant   Restaurant @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+  name         String
+  startsAt     DateTime
+  endsAt       DateTime
+  closesAt     DateTime
+  capacity     Int
+  maxPerBooking Int
+  published    Boolean @default(false)
+  reservations Reservation[]
+
+  @@index([restaurantId, startsAt])
+}
+
+model Reservation {
+  id            String @id @default(uuid())
+  restaurantId  String
+  restaurant    Restaurant @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+  tableId       String?
+  table         Table? @relation(fields: [tableId], references: [id], onDelete: NoAction)
+  eventId       String?
+  event         ReservationEvent? @relation(fields: [eventId], references: [id], onDelete: NoAction)
+  guestName     String
+  guestPhone    String
+  partySize     Int
+  startsAt      DateTime
+  endsAt        DateTime
+  blocksUntil   DateTime
+  holdUntil     DateTime?
+  cancelUntil   DateTime
+  deposit       Int @default(0)
+  currency      String
+  status        ReservationStatus @default(CONFIRMED)
+  paymentReview Boolean @default(false)
+  payment       Payment?
+  createdAt     DateTime @default(now())
+
+  @@index([restaurantId, startsAt])
+  @@index([tableId, startsAt])
+  @@index([eventId, status])
+}
+
+enum WalletPurchaseKind {
+  TOP_UP
+  GIFT
+}
+
+model CustomerWallet {
+  id           String          @id @default(cuid())
+  restaurantId String
+  customerId   String
+  currency     String
+  balance      BigInt          @default(0)
+  customer     CustomerAccount @relation(fields: [customerId, restaurantId], references: [id, restaurantId], onDelete: Cascade)
+  ledger       WalletLedger[]
+
+  @@unique([customerId, restaurantId, currency])
+}
+
+model WalletLedger {
+  id           String         @id @default(cuid())
+  walletId     String
+  reference    String
+  delta        Int
+  balanceAfter BigInt
+  createdAt    DateTime       @default(now())
+  wallet       CustomerWallet @relation(fields: [walletId], references: [id], onDelete: Cascade)
+
+  @@unique([walletId, reference])
+  @@index([walletId, createdAt])
+}
+
+model WalletPurchase {
+  id           String          @id @db.Uuid
+  restaurantId String
+  customerId   String
+  currency     String
+  amount       Int
+  kind         WalletPurchaseKind
+  paidAt       DateTime?
+  giftHash     String?         @unique
+  giftExpiresAt DateTime?
+  redeemedAt   DateTime?
+  redeemedById String?
+  createdAt    DateTime        @default(now())
+  customer     CustomerAccount @relation(fields: [customerId, restaurantId], references: [id, restaurantId], onDelete: Cascade)
+  payment      Payment?
+
+  @@index([restaurantId, customerId, createdAt])
+}
+
 model Payment {
+  walletPurchaseId      String?          @unique @db.Uuid
+  walletPurchase        WalletPurchase?  @relation(fields: [walletPurchaseId], references: [id], onDelete: SetNull)
+  reservationId         String?         @unique
+  reservation           Reservation?   @relation(fields: [reservationId], references: [id], onDelete: SetNull)
   id                    String          @id @default(cuid())
   traceId               String?
   amountInCents         Int

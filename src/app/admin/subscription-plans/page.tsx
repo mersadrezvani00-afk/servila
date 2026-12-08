@@ -203,6 +203,8 @@ function PlanForm({
     priceInCents: number;
     currency: string;
     interval: "MONTHLY" | "YEARLY";
+    publiclyListed: boolean;
+    signupTrialDays: number;
     maxRestaurants: number | null;
     maxCategories: number | null;
     maxMenuItems: number | null;
@@ -243,6 +245,11 @@ function PlanForm({
         value={plan?.interval ?? "MONTHLY"}
       />
       <Field label="حداکثر رستوران" name="maxRestaurants" defaultValue={plan?.maxRestaurants?.toString()} type="number" />
+      <div className="space-y-2">
+        <Label htmlFor={`signup-trial-${plan?.id ?? "new"}`}>مدت آزمایشی ثبت‌نام (روز)</Label>
+        <Input id={`signup-trial-${plan?.id ?? "new"}`} name="signupTrialDays" type="number" min={0} max={90} defaultValue={plan?.signupTrialDays ?? 0} />
+        <p className="text-xs leading-5 text-muted-foreground">۰ یعنی غیرفعال. این دوره زمانی شروع می‌شود که پلن، پیش‌فرض ثبت‌نام جدید باشد.</p>
+      </div>
       <Field label="حداکثر دسته‌بندی" name="maxCategories" defaultValue={plan?.maxCategories?.toString()} type="number" />
       <Field label="حداکثر آیتم منو" name="maxMenuItems" defaultValue={plan?.maxMenuItems?.toString()} type="number" />
       <Field label="حداکثر میز" name="maxTables" defaultValue={plan?.maxTables?.toString()} type="number" />
@@ -271,6 +278,7 @@ function PlanForm({
         <CheckboxField label="اجازه حساب کارکنان" name="allowStaffAccounts" defaultChecked={plan?.allowStaffAccounts ?? true} />
         <CheckboxField label="فعال‌سازی پیامک" name="smsEnabled" defaultChecked={plan?.smsEnabled ?? false} />
         <CheckboxField label="فعال" name="isActive" defaultChecked={plan?.isActive ?? true} />
+        <CheckboxField label="نمایش در تعرفهٔ عمومی" name="publiclyListed" defaultChecked={plan?.publiclyListed ?? false} />
       </div>
       <div className="md:col-span-2 xl:col-span-3">
         <Button type="submit">

@@ -1,3 +1,5 @@
+import { planEntitlementWhere } from "@/lib/subscriptions";
+import Link from "next/link";
 import { headers } from "next/headers";
 import { Clock3, Eye, Plus, RotateCcw, Save, Trash2 } from "lucide-react";
 
@@ -67,7 +69,7 @@ export default async function RestaurantTablesPage({
       },
       subscriptions: {
         where: {
-          status: { in: ["TRIALING", "ACTIVE", "PAST_DUE"] },
+          ...planEntitlementWhere(),
         },
         orderBy: { createdAt: "desc" },
         take: 1,
@@ -118,6 +120,7 @@ export default async function RestaurantTablesPage({
         action={
           <div className="flex scroll-mt-20 flex-wrap gap-2" id="table-qr-print">
             <ExportCsvButton href={`/api/dashboard/${restaurant.slug}/exports/tables`} />
+            <Button asChild variant="outline"><Link href={`/dashboard/${restaurant.slug}/reservations`}>رزرو میز و رویداد</Link></Button>
             {canUseQr ? (
               <QrPrintStudio
                 key={initialPrintTableId ?? "table-print"}

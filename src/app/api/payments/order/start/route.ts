@@ -9,6 +9,8 @@ import {
 import { PaymentProviderError } from "@/lib/payments/provider";
 import { customerPaymentErrorMessage, customerPaymentMessages } from "@/lib/payments/customer-messages";
 import { startOrderPayment } from "@/lib/payments/service";
+import { prisma } from "@/lib/prisma";
+import { restaurantDomainScopeHeader } from "@/lib/restaurant-domain";
 
 const initialPaymentSchema = z.object({
   orderId: z.string().cuid(),
@@ -34,6 +36,13 @@ async function handlePost(request: Request) {
       );
     }
 
+    const domainScope = request.headers.get(restaurantDomainScopeHeader);
+    if (domainScope) {
+      const ownsPayment = "orderId" in parsed.data ? parsed.data.restaurantSlug === domainScope : await prisma.payment.findFirst({
+        where: { id: parsed.data.paymentId, restaurant: { slug: domainScope } }, select: { id: true },
+      });
+      if (!ownsPayment) return NextResponse.json({ success: false, message: "سفارش متعلق به این منو نیست." }, { status: 404 });
+    }
     const result = await startOrderPayment(parsed.data);
     return NextResponse.json({
       success: true,

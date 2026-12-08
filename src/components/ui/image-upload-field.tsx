@@ -41,18 +41,28 @@ export function ImageUploadField({
   }, [previewUrl]);
 
   useEffect(() => {
-    const form = hiddenInputRef.current?.form;
-    if (!form) return;
+    const input = hiddenInputRef.current;
+    const form = input?.form;
+    if (!input || !form) return;
 
-    const submitControls = Array.from(form.querySelectorAll<HTMLButtonElement | HTMLInputElement>('button[type="submit"], input[type="submit"]'));
-    for (const control of submitControls) {
-      control.disabled = isUploading;
-    }
-
-    return () => {
-      for (const control of submitControls) {
-        control.disabled = false;
+    function syncButtons() {
+      const pending = Boolean(form?.querySelector("[data-image-uploading]"));
+      const controls = form?.querySelectorAll<HTMLButtonElement | HTMLInputElement>('button[type="submit"], input[type="submit"]') ?? [];
+      for (const control of controls) {
+        if (pending && !control.disabled) {
+          control.disabled = true;
+          control.setAttribute("data-waiting-for-image", "");
+        } else if (!pending && control.hasAttribute("data-waiting-for-image")) {
+          control.disabled = false;
+          control.removeAttribute("data-waiting-for-image");
+        }
       }
+    }
+    input.toggleAttribute("data-image-uploading", isUploading);
+    syncButtons();
+    return () => {
+      input.removeAttribute("data-image-uploading");
+      syncButtons();
     };
   }, [isUploading]);
 
@@ -142,6 +152,8 @@ export function ImageUploadField({
             <input
               ref={inputRef}
               accept="image/png,image/jpeg,image/webp,image/gif"
+              aria-label={label}
+              disabled={isUploading}
               className="sr-only"
               onChange={(event) => {
                 const file = event.target.files?.[0];
