@@ -1,3 +1,4 @@
+import { FreePlans } from "./free-plans";
 import Link from "next/link";
 import { CalendarDays, Clock3, CreditCard, ReceiptText } from "lucide-react";
 
@@ -46,6 +47,7 @@ import { getSMSGlobalState } from "@/lib/sms/global-state";
 import { servilaMenuColors } from "@/lib/theme-options";
 import {
   getRemainingDays,
+  effectiveEnd,
   getSubscriptionDisplayStatus,
   isSubscriptionActive,
 } from "@/lib/subscriptions";
@@ -76,7 +78,6 @@ export default async function RestaurantSettingsPage({
       include: {
         subscriptions: {
           orderBy: { createdAt: "desc" },
-          take: 10,
           include: {
             plan: true,
             payments: {
@@ -94,6 +95,7 @@ export default async function RestaurantSettingsPage({
     prisma.subscriptionPlan.findMany({
       where: {
         isActive: true,
+        priceInCents: { gt: 0 },
         currency: { in: ["IRR", "TOMAN"] },
       },
       orderBy: { priceInCents: "asc" },
@@ -128,13 +130,13 @@ export default async function RestaurantSettingsPage({
       ),
     ) ?? null;
   const currentSubscription =
-    pendingSubscription ??
     activeSubscription ??
+    pendingSubscription ??
     restaurant.subscriptions[0] ??
     null;
   const subscriptionStatus = currentSubscription
     ? getSubscriptionDisplayStatus({
-        currentPeriodEnd: currentSubscription.currentPeriodEnd,
+        ...currentSubscription,
         paymentStatus: currentSubscription.payments[0]?.status,
         status: currentSubscription.status,
       })
@@ -464,15 +466,15 @@ export default async function RestaurantSettingsPage({
               <SubscriptionMetric
                 icon={CalendarDays}
                 label="پایان دوره"
-                value={formatLocalizedDate(
-                  currentSubscription.currentPeriodEnd,
+                value={effectiveEnd(currentSubscription).getUTCFullYear() === 9999 ? "بدون انقضا" : formatLocalizedDate(
+                  effectiveEnd(currentSubscription),
                 )}
               />
               <SubscriptionMetric
                 icon={Clock3}
                 label="باقی‌مانده"
-                value={`${getRemainingDays(
-                  currentSubscription.currentPeriodEnd,
+                value={effectiveEnd(currentSubscription).getUTCFullYear() === 9999 ? "بدون انقضا" : `${getRemainingDays(
+                  effectiveEnd(currentSubscription),
                 )} روز`}
               />
             </div>
@@ -484,17 +486,18 @@ export default async function RestaurantSettingsPage({
 
           {pendingSubscription ? (
             <div className="rounded-xl border border-warning-border bg-warning-muted p-4 text-sm text-warning">
-              Payment pending verification. بعد از تأیید زرین‌پال، اشتراک
+              بعد از تأیید زرین‌پال، اشتراک
               به‌صورت خودکار فعال می‌شود.
             </div>
           ) : null}
           {!pendingSubscription && failedSubscription ? (
             <div className="rounded-xl border border-destructive-border bg-destructive-muted p-4 text-sm text-destructive">
-              Payment failed, please try again. آخرین تلاش برای خرید پلن{" "}
+              آخرین تلاش برای خرید پلن{" "}
               {failedSubscription.plan.name} تأیید نشد.
             </div>
           ) : null}
 
+          <FreePlans slug={restaurant.slug} restaurantId={restaurant.id} />
           {onlineBillingEnabled ? (
             <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
               {plans.map((plan) => (

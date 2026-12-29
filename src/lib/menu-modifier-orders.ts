@@ -1,3 +1,4 @@
+import {planEntitlementWhere,selectionIds} from "./subscriptions";
 import "server-only";
 import type { Prisma } from "@prisma/client";
 import { AppError } from "@/lib/errors";
@@ -12,12 +13,16 @@ export async function priceModifierOrder(
   transaction: Prisma.TransactionClient,
   restaurantId: string,
   input: ModifierCartEntry[],
+  tableId?:string|null,
 ) {
   try {
     const parsed = modifierCartSchema.safeParse(input);
     if (!parsed.success) throw new ModifierValidationError("سبد سفارش معتبر نیست.");
     const cart = parsed.data;
     const ids = [...new Set(cart.map((entry) => entry.id))];
+    const active=await transaction.subscription.findFirst({where:{restaurantId,...planEntitlementWhere()},orderBy:{createdAt:"desc"},select:{selection:true}});
+    const allowedItems=selectionIds(active?.selection,"items"),allowedTables=selectionIds(active?.selection,"tables");
+    if((allowedItems && ids.some(id=>!allowedItems.includes(id))) || (tableId && allowedTables && !allowedTables.includes(tableId))) throw new ModifierValidationError("میز یا آیتم خارج از انتخاب پلن است. منو را تازه کنید.");
     const items = await transaction.menuItem.findMany({
       where: { restaurantId, id: { in: ids }, isAvailable: true,
         category: { restaurantId, isActive: true } },

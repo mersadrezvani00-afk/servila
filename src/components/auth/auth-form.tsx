@@ -37,14 +37,14 @@ function getPasswordStrength(password: string) {
   };
 }
 
-export function AuthForm({ mode, initialVerification = false }: { mode: "sign-in" | "register"; initialVerification?: boolean }) {
+export function AuthForm({ mode, source, initialVerification = false }: {source?:string; mode: "sign-in" | "register"; initialVerification?: boolean }) {
   const [attempt, setAttempt] = useState(0);
   const reset = () => setAttempt((current) => current + 1);
   if (mode === "register" && initialVerification && attempt === 0) return <EmailVerificationForm reset={reset} />;
-  return <AuthFormSession key={attempt} mode={mode} reset={reset} />;
+  return <AuthFormSession key={attempt} source={source} mode={mode} reset={reset} />;
 }
 
-function AuthFormSession({ mode, reset }: { mode: "sign-in" | "register"; reset: () => void }) {
+function AuthFormSession({ mode, reset,source }: {source?:string; mode: "sign-in" | "register"; reset: () => void }) {
   const action = mode === "sign-in" ? authenticate : register;
   const [state, formAction, pending] = useActionState(action, initialState);
   const [showPassword, setShowPassword] = useState(false);
@@ -103,6 +103,7 @@ function AuthFormSession({ mode, reset }: { mode: "sign-in" | "register"; reset:
 
   return (
     <form action={formAction} className="space-y-4" noValidate onSubmit={handleSubmit}>
+      {mode==="register" && <input type="hidden" name="source" value={source??""}/>}
       {mode === "register" ? (
         <div className="grid gap-4 sm:grid-cols-2">
           <FloatingField
@@ -215,13 +216,7 @@ function AuthFormSession({ mode, reset }: { mode: "sign-in" | "register"; reset:
             />
             مرا به خاطر بسپار
           </label>
-          <button
-            className="font-medium text-primary transition-colors hover:text-primary-hover"
-            onClick={() => toast.info("برای بازیابی رمز عبور با پشتیبانی سرویلا تماس بگیرید.")}
-            type="button"
-          >
-            رمز عبور را فراموش کرده‌اید؟
-          </button>
+          <Link className="font-medium text-primary hover:underline" href="/forgot-password">رمز عبور را فراموش کرده‌اید؟</Link>
         </div>
       ) : null}
 

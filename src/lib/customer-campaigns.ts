@@ -1,3 +1,4 @@
+import { planEntitlementWhere } from "@/lib/subscriptions";
 import "server-only";
 import { randomUUID } from "node:crypto";
 import { Prisma } from "@prisma/client";
@@ -26,7 +27,7 @@ async function context(db: DB, restaurantId: string, now: Date) {
   const restaurant = await db.restaurant.findUnique({ where: { id: restaurantId }, select: {
     id: true, name: true, currency: true, status: true, customerAccountEnabled: true,
     customerCampaignSetting: true, smsSetting: { select: { enabled: true, adminDisabled: true } },
-    subscriptions: { where: { status: { in: ["ACTIVE", "TRIALING"] }, currentPeriodEnd: { gt: now } }, orderBy: { currentPeriodEnd: "desc" }, take: 1, select: { plan: { select: { smsEnabled: true, allowOrdering: true } } } },
+    subscriptions: { where: { ...planEntitlementWhere(now) }, orderBy: { currentPeriodEnd: "desc" }, take: 1, select: { plan: { select: { smsEnabled: true, allowOrdering: true } } } },
   } });
   const settings = customerCampaignSettings(restaurant?.customerCampaignSetting?.settings);
   const enabled = Boolean(restaurant?.customerCampaignSetting?.enabled && restaurant.status === "ACTIVE" && restaurant.customerAccountEnabled);

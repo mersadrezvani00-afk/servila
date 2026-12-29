@@ -1,3 +1,4 @@
+import {planEntitlementWhere} from "@/lib/subscriptions";
 import Link from "next/link";
 import { Plus, Search } from "lucide-react";
 
@@ -79,7 +80,7 @@ export default async function AdminRestaurantsPage({
             subscriptions: {
               some: {
                 planId: plan,
-                status: { in: ["TRIALING", "ACTIVE", "PAST_DUE"] },
+                ...planEntitlementWhere(),
               },
             },
           }
@@ -96,6 +97,7 @@ export default async function AdminRestaurantsPage({
       menuItems: { select: { id: true } },
       tables: { select: { id: true } },
       subscriptions: {
+        where: planEntitlementWhere(),
         orderBy: { createdAt: "desc" },
         take: 1,
         include: { plan: true },

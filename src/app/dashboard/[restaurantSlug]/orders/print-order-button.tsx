@@ -1,5 +1,7 @@
 "use client";
 
+import {useState} from "react";
+import {stationTickets} from "@/lib/print-stations";
 import { Printer } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
@@ -61,8 +63,11 @@ export function PrintOrderButton({
   variant?: "default" | "outline" | "secondary" | "ghost";
   trackingHref?: string | null;
 }) {
-  async function printOrder() {
+  const [failed,setFailed]=useState(false);
+  const stations=template==="kitchen"?stationTickets(order.items):[];
+  async function printOrder(station?:typeof stations[number]) {
     const printWindow = window.open("", "_blank", "width=420,height=720");
+    setFailed(!printWindow);
     if (!printWindow) return;
 
     let trackingQr: string | undefined;
@@ -75,7 +80,7 @@ export function PrintOrderButton({
       }
     }
     if (printWindow.closed) return;
-    printWindow.document.write(buildPrintHtml({ order, restaurant, template, trackingQr }));
+    printWindow.document.write(buildPrintHtml({ order: station?{...order,items:station.items}:order, restaurant, template, trackingQr,stationName:station?.name }));
     printWindow.document.close();
     printWindow.focus();
     window.setTimeout(() => {
@@ -85,10 +90,14 @@ export function PrintOrderButton({
   }
 
   return (
-    <Button onClick={printOrder} size="sm" type="button" variant={variant}>
+    <>
+    <Button onClick={()=>void printOrder()} size="sm" type="button" variant={variant}>
       <Printer className="size-4" />
       {label}
     </Button>
+    {stations.length>1 && <details className="text-sm"><summary className="cursor-pointer p-2">چاپ جداگانهٔ دسته‌ها</summary><div className="flex flex-wrap gap-2">{stations.map(station=><Button key={station.id} type="button" size="sm" variant="outline" onClick={()=>void printOrder(station)}>چاپ {station.name}</Button>)}</div><p>چاپگر مقصد را در پنجرهٔ چاپ انتخاب کنید.</p></details>}
+    {failed && <span role="alert">پنجرهٔ چاپ مسدود شد. باز شدن پنجره را مجاز کنید و دوباره بزنید.</span>}
+    </>
   );
 }
 
@@ -97,14 +106,16 @@ function buildPrintHtml({
   restaurant,
   template,
   trackingQr,
+  stationName,
 }: {
+  stationName?:string;
   order: PrintableOrder;
   restaurant: PrintableRestaurant;
   template: PrintTemplate;
   trackingQr?: string;
 }) {
   const title =
-    template === "kitchen" ? "تیکت آشپزخانه" : template === "receipt" ? "رسید" : "سفارش کامل";
+    template === "kitchen" ? "تیکت "+(stationName??"آشپزخانه") : template === "receipt" ? "رسید" : "سفارش کامل";
   const showPrices = template !== "kitchen";
   const pageSize = template === "full" ? "A5" : template === "receipt" ? "58mm auto" : "80mm auto";
   const ticketWidth = template === "full" ? "140mm" : template === "receipt" ? "54mm" : "76mm";

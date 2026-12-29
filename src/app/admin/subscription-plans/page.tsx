@@ -1,3 +1,4 @@
+import {planEntitlementWhere} from "@/lib/subscriptions";
 import { Layers3, Plus, Trash2 } from "lucide-react";
 
 import { ConfirmSubmitButton } from "@/components/admin/confirm-submit-button";
@@ -32,7 +33,7 @@ export default async function AdminSubscriptionPlansPage({
       orderBy: { createdAt: "desc" },
     }),
     prisma.subscription.findMany({
-      where: { status: { in: ["TRIALING", "ACTIVE", "PAST_DUE"] } },
+      where: { ...planEntitlementWhere() },
       select: { planId: true, restaurantId: true, status: true },
     }),
   ]);

@@ -375,7 +375,7 @@ async function createOrderWithRetry(params: PublicOrderInput, fingerprint: strin
             });
           }
 
-          const { subtotalInCents, orderItems, pricingLines } = await priceModifierOrder(transaction, restaurant.id, params.cart);
+          const { subtotalInCents, orderItems, pricingLines } = await priceModifierOrder(transaction, restaurant.id, params.cart,table?.id);
 
           if (subtotalInCents <= 0) {
             throw new Error("Unable to calculate order total.");

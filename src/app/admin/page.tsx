@@ -1,3 +1,5 @@
+import {planEntitlementWhere} from "@/lib/subscriptions";
+import {RegistrationFunnel} from "@/components/registration-funnel";
 import Link from "next/link";
 import { AlertTriangle, Building2, CalendarClock, Check, CircleDollarSign, Clock3, CreditCard, Database, Gauge, ListChecks, Radio, Store, UserRound, UserRoundCheck, Users, X, type LucideIcon } from "lucide-react";
 
@@ -66,7 +68,7 @@ export default async function AdminOverviewPage({ searchParams }: { searchParams
       select: {
         id: true, name: true, slug: true, status: true, createdAt: true,
         subscriptions: {
-          where: { status: { in: ["ACTIVE", "PAST_DUE", "TRIALING"] } },
+          where: { ...planEntitlementWhere() },
           orderBy: { createdAt: "desc" },
           take: 1,
           select: { plan: { select: { name: true } } },
@@ -170,6 +172,7 @@ export default async function AdminOverviewPage({ searchParams }: { searchParams
         series={dashboardRevenueSeries(subscriptionPayments, dates, monthlyRevenue.currency)}
         title="داشبورد مدیریت"
       >
+        <RegistrationFunnel/>
         <DashboardDetails id="action-center" title="صف کامل رسیدگی">
           <div className="divide-y divide-border">
             {recentRestaurants.map((restaurant) => (

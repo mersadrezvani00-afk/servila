@@ -72,6 +72,7 @@ enum PaymentStatus {
 }
 
 enum PaymentProvider {
+  DEPOSIT
   CASH
   CARD
   STRIPE
@@ -179,6 +180,9 @@ enum SubscriptionStatus {
 }
 
 model User {
+  resetTokenHash String? @unique
+  resetExpiresAt DateTime?
+  resetRequestedAt DateTime?
   id              String           @id @default(cuid())
   name            String?
   email           String           @unique
@@ -207,6 +211,8 @@ model User {
 }
 
 model Restaurant {
+  deviceLinks DeviceLink[]
+  supplierPayments SupplierPayment[]
   menuVisits      MenuVisit[]
   directoryListing RestaurantDirectoryListing?
   kiosks           RestaurantKiosk[]
@@ -663,6 +669,7 @@ model TableSession {
 }
 
 model Order {
+  deviceJobs DeviceJob[]
   menuVisitId     String?
   menuVisit       MenuVisit? @relation(fields: [menuVisitId], references: [id], onDelete: SetNull)
   kioskId         String? @db.Uuid
@@ -1294,6 +1301,7 @@ model SubscriptionPlan {
 }
 
 model Subscription {
+  selection              Json?
   id                     String             @id @default(cuid())
   status                 SubscriptionStatus @default(TRIALING)
   currentPeriodStart     DateTime
@@ -1343,6 +1351,11 @@ model ReservationEvent {
 }
 
 model Reservation {
+  depositOutcome String?
+  depositReference String?
+  depositResolvedAt DateTime?
+  depositResolvedBy String?
+  depositOrderId String?
   id            String @id @default(uuid())
   restaurantId  String
   restaurant    Restaurant @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
@@ -1367,6 +1380,7 @@ model Reservation {
 
   @@index([restaurantId, startsAt])
   @@index([tableId, startsAt])
+  @@index([restaurantId, depositResolvedAt])
   @@index([eventId, status])
 }
 
@@ -1736,6 +1750,7 @@ model OperationalHeartbeat {
 }
 
 model InventoryResource {
+  warehouse String @default("اصلی")
   id              String @id @default(cuid())
   restaurantId    String
   name            String
@@ -1759,6 +1774,11 @@ model InventoryResource {
 }
 
 model InventoryMovement {
+  documentRef String?
+  counterparty String?
+  costAmount BigInt?
+  documentCurrency String?
+  @@unique([restaurantId,resourceId,kind,documentRef,counterparty], map: "InventoryMovement_document_key")
   id              String @id @default(cuid())
   restaurantId    String
   resourceId      String
@@ -1794,4 +1814,62 @@ model InventoryAllocation {
 
   @@unique([orderId, resourceId])
   @@index([restaurantId, status, createdAt])
+}
+
+model DeviceLink {
+  id             String @id @default(cuid())
+  restaurantId   String
+  restaurant     Restaurant @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+  ownerId        String
+  sessionVersion Int
+  tokenHash      String @unique
+  label          String
+  kind           String
+  categoryIds    String[] @default([])
+  createdAt      DateTime @default(now())
+  lastSeenAt     DateTime?
+  revokedAt      DateTime?
+  jobs           DeviceJob[]
+
+  @@unique([id, restaurantId])
+  @@index([restaurantId, revokedAt])
+}
+
+model DeviceJob {
+  id             String @id @default(uuid())
+  deviceId       String
+  restaurantId   String
+  orderId        String
+  device         DeviceLink @relation(fields: [deviceId, restaurantId], references: [id, restaurantId], onDelete: Cascade)
+  order          Order @relation(fields: [orderId, restaurantId], references: [id, restaurantId], onDelete: Cascade)
+  requestKey     String @unique
+  pendingOrderId String? @unique
+  actorId        String?
+  status         String
+  amountRial     BigInt?
+  reference      String?
+  reconciledBy   String?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  @@unique([deviceId, reference])
+  @@index([deviceId, status, createdAt])
+  @@index([restaurantId, createdAt])
+  @@index([orderId, deviceId])
+}
+
+model SupplierPayment {
+  id            String @id @default(cuid())
+  restaurantId  String
+  restaurant    Restaurant @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+  actorUserId   String
+  supplier      String
+  invoice       String
+  reference     String
+  amount        BigInt
+  currency      String
+  createdAt     DateTime @default(now())
+
+  @@unique([restaurantId, supplier, reference])
+  @@index([restaurantId, createdAt])
 }

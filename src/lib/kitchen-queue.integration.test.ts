@@ -45,7 +45,7 @@ test("Kitchen exposes the entire open queue on first load and refresh", { skip: 
       { restaurantId: restaurant.id, userId: cook.id, role: "KITCHEN_STAFF" },
       { restaurantId: restaurant.id, userId: owner.id, role: "RESTAURANT_OWNER" },
     ] });
-    const cookieName = "authjs.session-token";
+    const cookieName = "mizino.session-token";
     const cookCookie = await jwt.encode({ secret, salt: cookieName, token: { id: cook.id } });
     const ownerCookie = await jwt.encode({ secret, salt: cookieName, token: { id: owner.id } });
     const request = async <T>(pathname: string, token: string, handler: (request: InstanceType<typeof web.NextRequest>) => T | Promise<T>, method = "GET") => {

@@ -1,4 +1,5 @@
 "use client";
+import {Caller} from "./devices/caller";
 
 import Image from "next/image";
 import Link from "next/link";
@@ -343,6 +344,7 @@ export function PosTerminal({
           </div>
         </div>
         <div className="flex flex-wrap gap-2">
+          {deliveryEnabled && !customerPhone && <Caller slug={restaurantSlug} apply={phone=>{setCustomerPhone(phone);setCustomerReward(null);setCustomerVerificationToken("")}}/>}
           {canHandlePayments ? <><Button asChild className="h-11" variant="outline"><Link href={`/dashboard/${restaurantSlug}/pos/bills`}>صورتحساب و دریافت مرحله‌ای</Link></Button><Button asChild className="h-11" variant="outline"><Link href={`/dashboard/${restaurantSlug}/pos/shift`}>شیفت و تطبیق صندوق</Link></Button></> : null}
           <Button asChild className="h-11" variant="outline">
             <Link href={`/dashboard/${restaurantSlug}/orders`}>

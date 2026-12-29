@@ -113,7 +113,7 @@ export function OrderComposer({ hidden, catalog, tables, session, server, initia
       }
       setBusy(true);
       try {
-        await onOfflineCash({ order: payload, grant: catalog.offlineCash.grant, capturedAt: new Date().toISOString(), amountInCents: total }, currency, cart.map(line => line.name));
+        await onOfflineCash({ order: payload, grant: catalog.offlineCash.grant, capturedAt: new Date().toISOString(), amountInCents: total }, currency, [selectedTable ? tableTitle(selectedTable) : "حضوری", ...cart.map(line => line.quantity+" × "+line.name+(line.summary?" · "+line.summary:""))]);
         setCart([]); setNote(""); setCustomerName(""); setTableId(""); setOpen(false);
       } catch (error) { setError((error as Error).message || "دریافت روی دستگاه ثبت نشد."); }
       finally { setBusy(false); }

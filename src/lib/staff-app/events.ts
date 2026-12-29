@@ -34,7 +34,7 @@ export async function appEvents(request: Request, identity: StaffIdentity) {
       if (request.signal.aborted) { await close(); return; }
       try {
         unsubscribe = await subscribeToRestaurantEvents(identity.access.restaurant.id, event => {
-          if (event.restaurantId === identity.access.restaurant.id) send("change", { type: event.type, entityId: event.entityId });
+          if (event.type !== "device.changed" && event.restaurantId === identity.access.restaurant.id) send("change", { type: event.type, entityId: event.entityId });
         });
         if (closed) { await unsubscribe(); return; }
         send("connected", { connected: true });

@@ -1,0 +1,1 @@
+export const PAYMENT_PENDING_TTL_MINUTES = 15;

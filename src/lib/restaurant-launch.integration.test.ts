@@ -50,14 +50,14 @@ test("a new owner can resume the real steps from empty menu to public menu and t
       const account = await prisma.user.create({ data: { email: `${marker}-${suffix}@example.invalid` } });
       userIds.push(account.id);
       await prisma.restaurantUser.create({ data: { restaurantId, userId: account.id, role } });
-      return jwt.encode({ secret, salt: "authjs.session-token", token: { id: account.id } });
+      return jwt.encode({ secret, salt: "mizino.session-token", token: { id: account.id } });
     }
     const owner = await user("owner", "RESTAURANT_OWNER"), kitchen = await user("kitchen", "KITCHEN_STAFF");
     const base = `/dashboard/${slug}`;
     const params = Promise.resolve({ restaurantSlug: slug });
 
     async function request<T>(path: string, operation: () => T | Promise<T>, token = owner) {
-      const req = new web.NextRequest(`${origin}${path}`, { headers: { cookie: `authjs.session-token=${token}`, host: "127.0.0.1:3101" } });
+      const req = new web.NextRequest(`${origin}${path}`, { headers: { cookie: `mizino.session-token=${token}`, host: "127.0.0.1:3101" } });
       const pathname = req.nextUrl.pathname;
       const context = requestRuntime.createRequestStoreForAPI(req, { pathname }, { tags: [], expirationsByCacheKind: new Map() }, undefined, undefined);
       return work.workAsyncStorage.run({ isStaticGeneration: false, page: pathname, route: pathname, incrementalCache: {} } as WorkStore, () => workUnit.workUnitAsyncStorage.run(context, operation));

@@ -1,3 +1,4 @@
+import {SupportContact} from "@/components/support-contact";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Check } from "lucide-react";
@@ -31,7 +32,7 @@ export default async function PricingPage() {
       orderBy: [{ interval: "asc" }, { currency: "asc" }, { priceInCents: "asc" }, { name: "asc" }],
       select: {
         id: true, name: true, description: true, priceInCents: true, currency: true, interval: true,
-        maxMenuItems: true, maxTables: true, allowMenuManagement: true, allowQRCode: true, allowOrdering: true,
+        maxStaffUsers:true, smsLimitPerMonth:true, maxMenuItems: true, maxTables: true, allowMenuManagement: true, allowQRCode: true, allowOrdering: true,
         allowPayments: true, allowTableManagement: true, allowCustomTheme: true, allowMultiLanguage: true,
         allowStaffAccounts: true, allowAnalytics: true, smsEnabled: true,
       },
@@ -51,7 +52,7 @@ export default async function PricingPage() {
         {trial && defaultPlan ? (
           <p className="leading-7 text-muted-foreground">با ثبت‌نام جدید، پلن «{trial.name}» را {formatLocalizedNumber(defaultPlan.signupTrialDays)} روز بدون پرداخت امتحان کنید.</p>
         ) : null}
-        {plans.length ? <p className="text-sm leading-7 text-muted-foreground">ارتقا و تمدید از پنل رستوران انجام می‌شود.</p> : null}
+        {plans.length ? <p className="text-sm leading-7 text-muted-foreground">مالک از تنظیمات اشتراک، پلن را فعال یا تمدید می‌کند. دسترسی آزمایشی با پایان دوره متوقف می‌شود. {plans.some(p=>p.priceInCents===0) ? "در پلن رایگان، آیتم و میز را تا سقف پلن بدون حذف سابقه انتخاب کنید." : ""}</p> : null}
       </section>
       {plans.length ? (
         <section aria-label="پلن‌های عمومی" className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
@@ -72,13 +73,17 @@ export default async function PricingPage() {
                   ))}
                   {plan.allowMenuManagement ? <li className="text-muted-foreground">{plan.maxMenuItems === null ? "آیتم نامحدود" : `تا ${formatLocalizedNumber(plan.maxMenuItems)} آیتم`}</li> : null}
                   {plan.allowTableManagement ? <li className="text-muted-foreground">{plan.maxTables === null ? "میز نامحدود" : `تا ${formatLocalizedNumber(plan.maxTables)} میز`}</li> : null}
+                  {plan.allowStaffAccounts && <li>{plan.maxStaffUsers===null?"کارکنان نامحدود":"سقف کارکنان "+formatLocalizedNumber(plan.maxStaffUsers)+" نفر"}</li>}
+                  {plan.allowOrdering && <li className="leading-7">صندوق، آشپزخانه، انبار، مشتریان، کیف پول، رزرو و پیک با توجه به مجوز و تنظیمات مجموعه</li>}
+                  {plan.smsEnabled && <li className="leading-7">{plan.smsLimitPerMonth===null?"بدون سقف ماهانهٔ پلن":"سقف ماهانهٔ پیامک "+formatLocalizedNumber(plan.smsLimitPerMonth)}؛ هزینهٔ ارسال به سرویس‌دهنده و اعتبار پیامک وابسته است.</li>}
                 </ul>
               </CardContent>
             </Card>
           ))}
         </section>
       ) : <p role="status" className="rounded-xl border bg-card p-5 text-sm text-muted-foreground">فعلاً پلن عمومی منتشر نشده است.</p>}
-      <Button asChild className="min-h-11"><Link href="/register">{trial ? "شروع دورهٔ آزمایشی" : "ساخت حساب رستوران"}</Link></Button>
+      <Button asChild className="min-h-11"><Link href="/register?source=pricing">{trial ? "شروع دورهٔ آزمایشی" : "ساخت حساب رستوران"}</Link></Button>
+      <SupportContact/>
     </main>
   );
 }

@@ -46,7 +46,7 @@ test("local takeaway capacity, booking, expiration, and kitchen release use the 
     await prisma.subscription.create({ data: { restaurantId, planId, status: "ACTIVE", currentPeriodStart: at(-60_000), currentPeriodEnd: at(3_600_000) } });
     const category = await prisma.category.create({ data: { restaurantId, slug: "food", name: "خوراک‌های آزمایشی" } });
     const item = await prisma.menuItem.create({ data: { restaurantId, categoryId: category.id, slug: "test", name: "خوراک آزمایشی", priceInCents: 125_000 } });
-    const cookie = `authjs.session-token=${await jwt.encode({ secret, salt: "authjs.session-token", token: { id: userId } })}`;
+    const cookie = `mizino.session-token=${await jwt.encode({ secret, salt: "mizino.session-token", token: { id: userId } })}`;
     let calls = 0;
     async function request<T>(route: string, run: () => T | Promise<T>, auth = false) {
       const req = new web.NextRequest(`${origin}${route}`, {

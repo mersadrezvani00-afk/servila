@@ -7,6 +7,7 @@ import { prisma } from "@/lib/prisma";
 type RedisClient = ReturnType<typeof createClient>;
 
 export const REALTIME_EVENT_TYPES = [
+  "device.changed",
   "order.created",
   "order.updated",
   "order.status_changed",
@@ -77,6 +78,7 @@ function isRestaurantEvent(
     return false;
   }
 
+  if (event.type === "device.changed") return event.entityId === restaurantId;
   const payload = event.payload as Record<string, unknown>;
   if (event.type?.startsWith("order.")) {
     return payload.orderId === event.entityId;
@@ -118,6 +120,14 @@ async function getPublisher() {
   const client = await state.publisherPromise;
   state.publisherPromise = undefined;
   return client;
+}
+
+export async function recentCaller(restaurantId:string, phone?:string){
+  const redis=await getPublisher()
+  if(!redis){if(phone)throw new Error("Caller service unavailable");return null}
+  const key="servila:recent-caller:"+restaurantId
+  if(phone)await redis.set(key,phone,{EX:120})
+  return redis.get(key)
 }
 
 async function getSubscriber() {
@@ -162,6 +172,14 @@ async function publishRealtimeEvent(event: RealtimeEvent) {
   }
 
   state.localBus.emit(channel, event);
+}
+
+// A committed device change is only a hint. Clients read the actual state through the cashier permission gate.
+export function notifyDeviceChange(restaurantId: string) {
+  const event = createRealtimeEvent({ type: "device.changed", restaurantId, entityId: restaurantId, payload: {} });
+  void publishRealtimeEvent(event).catch(() => {
+    // A transport outage must never make a completed operation appear to fail.
+  });
 }
 
 async function entityBelongsToRestaurant(

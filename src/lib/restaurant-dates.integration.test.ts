@@ -33,11 +33,11 @@ test("order listing, CSV and analytics use the same restaurant civil day with a 
     const marker = `local-date-qa-${randomUUID()}`;
     const owner = await prisma.user.create({ data: { email: `${marker}@example.invalid` } });
     ownerId = owner.id;
-    const token = await jwt.encode({ secret, salt: "authjs.session-token", token: { id: ownerId } });
+    const token = await jwt.encode({ secret, salt: "mizino.session-token", token: { id: ownerId } });
     const plan = await prisma.subscriptionPlan.create({ data: { name: marker, slug: marker, currency: "TOMAN", interval: "MONTHLY", priceInCents: 1 } });
     planId = plan.id;
     async function request<T>(path: string, run: (req: InstanceType<typeof web.NextRequest>) => T | Promise<T>) {
-      const req = new web.NextRequest(`${origin}${path}`, { headers: { cookie: `authjs.session-token=${token}` } });
+      const req = new web.NextRequest(`${origin}${path}`, { headers: { cookie: `mizino.session-token=${token}` } });
       const storage = requestRuntime.createRequestStoreForAPI(req, { pathname: req.nextUrl.pathname }, { tags: [], expirationsByCacheKind: new Map() }, undefined, undefined);
       return work.workAsyncStorage.run({ isStaticGeneration: false, page: path, route: path } as WorkStore, () => workUnit.workUnitAsyncStorage.run(storage, () => run(req)));
     }

@@ -79,8 +79,8 @@ test("Order cancellation and actual refunds through management, kitchen, staff a
       const user = await prisma.user.create({ data: { name: label, email: `${marker}-${label}@example.invalid`, passwordHash: "fixture-password-hash" } });
       userIds.push(user.id);
       await prisma.restaurantUser.create({ data: { restaurantId, userId: user.id, role, permissions: refunds ? { ...staffPermissions(role, null), refunds } : undefined } });
-      const token = await jwt.encode({ secret, salt: "authjs.session-token", token: { id: user.id } });
-      return { user, cookie: `authjs.session-token=${token}`, accessToken: tokens.issueStaffToken(user.id, restaurantId, user.passwordHash!).accessToken };
+      const token = await jwt.encode({ secret, salt: "mizino.session-token", token: { id: user.id } });
+      return { user, cookie: `mizino.session-token=${token}`, accessToken: tokens.issueStaffToken(user.id, restaurantId, user.passwordHash!).accessToken };
     }
 
     const owner = await member("owner", "RESTAURANT_OWNER"), cook = await member("kitchen", "KITCHEN_STAFF");

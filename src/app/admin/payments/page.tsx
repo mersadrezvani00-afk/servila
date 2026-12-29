@@ -1,3 +1,4 @@
+import { amountByCurrency, paymentPurpose } from "@/lib/payments/purpose";
 import Link from "next/link";
 import { CreditCard, Eye, Layers3, RotateCcw, Search, ShoppingCart, Undo2 } from "lucide-react";
 
@@ -42,6 +43,7 @@ export default async function AdminPaymentsPage({
 }) {
   await requireAdminCrossTenantAccess("View platform-wide payment records");
   const params = await searchParams;
+  const restaurantId = params.restaurantId && params.restaurantId !== "all" ? params.restaurantId : undefined;
   const query = params.q?.trim() ?? "";
   const page = Math.max(Number.parseInt(params.page ?? "1", 10) || 1, 1);
   const from = params.from ? new Date(params.from) : null;
@@ -49,12 +51,12 @@ export default async function AdminPaymentsPage({
   const amountMin = params.amountMin ? Number.parseInt(params.amountMin, 10) : null;
   const amountMax = params.amountMax ? Number.parseInt(params.amountMax, 10) : null;
 
-  const [payments, restaurants, revenueSummary] = await Promise.all([
+  const [payments, restaurants, revenueSummary, walletBalances,openDeposits] = await Promise.all([
     prisma.payment.findMany({
       where: {
-        ...(params.restaurantId ? { restaurantId: params.restaurantId } : {}),
+        restaurantId,
         ...(params.status && params.status !== "all" ? { status: params.status as "PENDING" | "SUCCEEDED" | "FAILED" | "CANCELED" | "EXPIRED" | "REFUNDED" } : {}),
-        ...(params.provider && params.provider !== "all" ? { provider: params.provider as "CASH" | "CARD" | "MANUAL" } : {}),
+        ...(params.provider && ["CASH","CARD","MANUAL","ZARINPAL","STRIPE","WALLET","DEPOSIT"].includes(params.provider) ? { provider: params.provider as PaymentActionItem["provider"] } : {}),
         ...(query
           ? {
               OR: [
@@ -87,6 +89,7 @@ export default async function AdminPaymentsPage({
       include: {
         restaurant: { select: { id: true, name: true, slug: true } },
         order: { select: { id: true, orderNumber: true, status: true } },
+        walletPurchase: {select:{kind:true}},
         subscription: {
           select: {
             id: true,
@@ -100,27 +103,18 @@ export default async function AdminPaymentsPage({
       orderBy: { name: "asc" },
       select: { id: true, name: true, slug: true },
     }),
-    prisma.payment.aggregate({
-      where: { status: "SUCCEEDED" },
+    prisma.payment.groupBy({
+      by:["currency"],
+      where: { status: "SUCCEEDED",subscriptionId:{not:null} },
       _sum: { amountInCents: true },
       _count: { _all: true },
     }),
+    prisma.customerWallet.groupBy({by:["currency"],where:{restaurantId},_sum:{balance:true}}),
+    prisma.payment.groupBy({by:["currency"],where:{restaurantId,status:"SUCCEEDED",reservation:{depositOutcome:null}},_sum:{amountInCents:true}}),
   ]);
 
-  const totalRevenue = revenueSummary._sum.amountInCents ?? 0;
-  const pendingAmount = payments
-    .filter((payment) => payment.status === "PENDING")
-    .reduce((sum, payment) => sum + payment.amountInCents, 0);
-  const failedAmount = payments
-    .filter((payment) => payment.status === "FAILED")
-    .reduce((sum, payment) => sum + payment.amountInCents, 0);
-  const revenueByRestaurant = payments
-    .filter((payment) => payment.status === "SUCCEEDED")
-    .reduce<Record<string, number>>((accumulator, payment) => {
-      accumulator[payment.restaurantId] = (accumulator[payment.restaurantId] ?? 0) + payment.amountInCents;
-      return accumulator;
-    }, {});
-
+  const money = (totals:[string,number][])=>totals.map(([currency,amount])=>formatMoneyFromMinorUnits(amount,{currency})).join(" · ") || "—";
+  const sums = (status:string)=>money(amountByCurrency(payments.filter(p=>p.status===status)));
   const total = payments.length;
   const pageCount = Math.max(Math.ceil(total / pageSize), 1);
   const currentPage = Math.min(page, pageCount);
@@ -142,10 +136,14 @@ export default async function AdminPaymentsPage({
         </div>
 
         <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
-          <Stat label="درآمد موفق" value={totalRevenue} currency />
-          <Stat label="مبلغ در انتظار" value={pendingAmount} currency />
-          <Stat label="مبلغ ناموفق" value={failedAmount} currency />
+          <Stat label="اشتراک‌های موفق · همهٔ دوره‌ها" value={money(revenueSummary.map(row=>[row.currency,row._sum.amountInCents??0]))} />
+          <Stat label="در انتظار · فیلتر فعلی" value={sums("PENDING")} />
+          <Stat label="ناموفق · فیلتر فعلی" value={sums("FAILED")} />
           <Stat label="پرداخت‌های قابل مشاهده" value={total} />
+          <Stat label="دریافت سفارش · فیلتر فعلی" value={money(amountByCurrency(payments.filter(p=>p.status==="SUCCEEDED" && !!p.orderId)))}/>
+          <Stat label="واریز شارژ و هدیه · فیلتر فعلی" value={money(amountByCurrency(payments.filter(p=>p.status==="SUCCEEDED" && !!p.walletPurchaseId)))}/>
+          <Stat label="ماندهٔ کیف پول · اکنون" value={money(walletBalances.map(r=>[r.currency,Number(r._sum.balance??0)]))}/>
+          <Stat label="بیعانهٔ باز · اکنون" value={money(openDeposits.map(r=>[r.currency,r._sum.amountInCents??0]))}/>
         </div>
 
         <Card>
@@ -174,7 +172,7 @@ export default async function AdminPaymentsPage({
               </div>
               <SelectField label="رستوران" name="restaurantId" value={params.restaurantId ?? "all"} options={["all", ...restaurants.map((restaurant) => restaurant.id)]} labels={["همه رستوران‌ها", ...restaurants.map((restaurant) => `${restaurant.name} /${restaurant.slug}`)]} />
               <SelectField label="وضعیت" name="status" value={params.status ?? "all"} options={["all", "PENDING", "SUCCEEDED", "FAILED", "CANCELED", "EXPIRED", "REFUNDED"]} />
-              <SelectField label="ارائه‌دهنده" name="provider" value={params.provider ?? "all"} options={["all", "MANUAL", "CASH", "CARD"]} />
+              <SelectField label="ارائه‌دهنده" name="provider" value={params.provider ?? "all"} options={["all", "MANUAL", "CASH", "CARD","DEPOSIT","ZARINPAL","STRIPE","WALLET"]} />
               <Field label="از تاریخ" name="from" defaultValue={params.from ?? ""} type="date" />
               <Field label="تا تاریخ" name="to" defaultValue={params.to ?? ""} type="date" />
               <Field label="حداقل مبلغ" name="amountMin" defaultValue={params.amountMin ?? ""} type="number" />
@@ -229,6 +227,7 @@ export default async function AdminPaymentsPage({
                       <div className="grid gap-1">
                         {payment.providerPaymentId ? <span>Payment ID: {payment.providerPaymentId}</span> : null}
                         {payment.providerTransactionId ? <span>Txn ID: {payment.providerTransactionId}</span> : null}
+                        <span>{paymentPurpose(payment)}</span>
                         {payment.order ? <span>Order #{payment.order.orderNumber}</span> : null}
                         {payment.subscription ? <span>{payment.subscription.plan.name}</span> : null}
                       </div>
@@ -346,25 +345,13 @@ export default async function AdminPaymentsPage({
       <section className="grid gap-6 xl:grid-cols-2">
         <Card>
           <CardHeader>
-            <CardTitle>درآمد بر اساس رستوران</CardTitle>
-            <CardDescription>درآمد موفق در مجموعه فیلترشده فعلی.</CardDescription>
+            <CardTitle>مبالغ موفق به تفکیک نوع تراکنش</CardTitle>
+            <CardDescription>فیلتر فعلی · اعتبار، بیعانه، سفارش و اشتراک جداگانه محاسبه می‌شوند.</CardDescription>
           </CardHeader>
-          <CardContent className="space-y-3">
-            {restaurants.map((restaurant) => {
-              const amount = revenueByRestaurant[restaurant.id] ?? 0;
-              return (
-                <div key={restaurant.id} className="space-y-1.5">
-                  <div className="flex items-center justify-between text-sm">
-                    <span className="font-medium">{restaurant.name}</span>
-                    <span className="text-muted-foreground">{formatMoneyFromMinorUnits(amount)}</span>
-                  </div>
-                  <div className="h-2 overflow-hidden rounded-full bg-muted">
-                    <div className="h-full rounded-full bg-primary" style={{ width: `${Math.min((amount / Math.max(totalRevenue, 1)) * 100, 100)}%` }} />
-                  </div>
-                </div>
-              );
-            })}
-          </CardContent>
+          <CardContent className="space-y-3">{restaurants.map(r=>{
+            const rows=payments.filter(p=>p.restaurantId===r.id && p.status==="SUCCEEDED");
+            return [...new Set(rows.map(paymentPurpose))].map(kind=><p key={r.id+kind}>{r.name} · {kind} · {money(amountByCurrency(rows.filter(p=>paymentPurpose(p)===kind)))}</p>);
+          })}</CardContent>
         </Card>
       </section>
     </div>
@@ -378,7 +365,7 @@ type PaymentActionItem = {
   orderId: string | null;
   amountInCents: number;
   currency: string;
-  provider: "CASH" | "CARD" | "MANUAL" | "STRIPE" | "ZARINPAL" | "WALLET";
+  provider: "CASH" | "CARD" | "MANUAL" | "STRIPE" | "ZARINPAL" | "WALLET" | "DEPOSIT";
   providerPaymentId: string | null;
   providerTransactionId: string | null;
   paidAt: Date | null;
@@ -439,7 +426,7 @@ function PaymentForm({
     amountInCents: number;
     currency: string;
     status: "PENDING" | "SUCCEEDED" | "FAILED" | "CANCELED" | "EXPIRED" | "REFUNDED";
-    provider: "CASH" | "CARD" | "MANUAL" | "STRIPE" | "ZARINPAL" | "WALLET";
+    provider: "CASH" | "CARD" | "MANUAL" | "STRIPE" | "ZARINPAL" | "WALLET" | "DEPOSIT";
     providerPaymentId: string | null;
     providerTransactionId: string | null;
     paidAt: Date | null;
@@ -579,11 +566,11 @@ function PaginationLink({
   );
 }
 
-function Stat({ label, value, currency }: { label: string; value: number; currency?: boolean }) {
+function Stat({ label, value }: { label: string; value: number|string }) {
   return (
     <Card>
       <CardContent className="p-5">
-        <p className="text-2xl font-semibold">{currency ? formatMoneyFromMinorUnits(value) : formatLocalizedNumber(value)}</p>
+        <p className="text-2xl font-semibold">{typeof value==="string" ? value : formatLocalizedNumber(value)}</p>
         <p className="text-sm text-muted-foreground">{label}</p>
       </CardContent>
     </Card>

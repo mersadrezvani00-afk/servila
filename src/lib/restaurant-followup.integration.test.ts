@@ -55,13 +55,13 @@ test("today's follow-up uses actionable tenant data and preserves destination ac
       const user = await prisma.user.create({ data: { email: `${marker}-${role.toLowerCase()}@example.invalid` } });
       ids.users.push(user.id);
       await prisma.restaurantUser.createMany({ data: restaurantIds.map(restaurantId => ({ restaurantId, userId: user.id, role })) });
-      return jwt.encode({ secret, salt: "authjs.session-token", token: { id: user.id } });
+      return jwt.encode({ secret, salt: "mizino.session-token", token: { id: user.id } });
     };
     const owner = await member("RESTAURANT_OWNER", [restaurant.id, empty.id, restricted.id]);
     const kitchen = await member("KITCHEN_STAFF", [restaurant.id]);
 
     async function request<T>(path: string, run: (req: InstanceType<typeof web.NextRequest>) => T | Promise<T>, token = owner) {
-      const req = new web.NextRequest(`${origin}${path}`, { headers: { cookie: `authjs.session-token=${token}` } });
+      const req = new web.NextRequest(`${origin}${path}`, { headers: { cookie: `mizino.session-token=${token}` } });
       const storage = requestRuntime.createRequestStoreForAPI(req, { pathname: req.nextUrl.pathname }, { tags: [], expirationsByCacheKind: new Map() }, undefined, undefined);
       const closes: (() => void)[] = [], tasks: Promise<unknown>[] = [];
       const afterContext = new AfterContext({ waitUntil: task => { tasks.push(task); }, onClose: close => { closes.push(close); }, onTaskError: undefined });

@@ -1,3 +1,4 @@
+import { isoToPersian } from "./persian-date";
 import type {
   OrderStatus,
   PaymentStatus,
@@ -41,6 +42,9 @@ export type RestaurantAnalytics = {
     cash: number;
     card: number;
     other: number;
+    wallet: number;
+    deposit: number;
+    movements: number;
     daily: Array<{ key: string; label: string; value: number }>;
   };
   orders: {
@@ -64,7 +68,8 @@ function getRanges(now: Date, { dateAt, startOfDay }: ReturnType<typeof restaura
   const todayParts = dateAt(now);
   const today = startOfDay(todayParts);
   const week = startOfDay(shiftCalendarDate(todayParts, -6));
-  const month = startOfDay({ ...todayParts, day: 1 });
+  const jalali = isoToPersian(calendarDateKey(todayParts))!;
+  const month = startOfDay(shiftCalendarDate(todayParts, 1-jalali.day));
   const tomorrow = startOfDay(shiftCalendarDate(todayParts, 1));
   const end = new Date(Math.min(tomorrow.valueOf(), now.valueOf() + 1));
 
@@ -281,6 +286,9 @@ export async function getRestaurantAnalytics(
     unknownCurrencyOrderCount: selectedOrders.filter(order => !order.currency).length,
     restaurant,
     revenue: {
+      movements: selectedPayments.length,
+      wallet: selectedPayments.filter(p=>p.provider==="WALLET").reduce((n,p)=>n+p.amountInCents,0),
+      deposit: selectedPayments.filter(p=>p.provider==="DEPOSIT").reduce((n,p)=>n+p.amountInCents,0),
       cash: selectedPayments
         .filter(({ provider }) => provider === "CASH")
         .reduce((total, payment) => total + payment.amountInCents, 0),

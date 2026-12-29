@@ -125,6 +125,32 @@ test("Online order holds, verified admission, expiration and cashier follow-up",
       return (await response.json()).orders as { id: string }[];
     };
 
+    await t.test("reservation gateway replays keep late and cancelled deposits in review until a single refund",async()=>{
+      const {settleDeposit}=await import("./deposit-settlement");
+      const startsAt=new Date(Date.now()+3600000), endsAt=new Date(Date.now()+7200000);
+      for(const outcome of ["CONFIRMED","CANCELLED","EXPIRED"] as const) {
+        const table=await prisma.table.create({data:{restaurantId,code:outcome,name:"رزرو "+outcome}});
+        const row=await prisma.reservation.create({data:{restaurantId,tableId:table.id,guestName:"مهمان",guestPhone:"09120000002",partySize:1,startsAt,endsAt,blocksUntil:endsAt,cancelUntil:startsAt,deposit:50000,currency:"TOMAN",status:"HELD",holdUntil:new Date(Date.now()+600000)}});
+        await request("/reservations",()=>payments.startReservationPayment(restaurantId,row.id));
+        const receipt=await prisma.payment.findUniqueOrThrow({where:{reservationId:row.id}});
+        assert.equal(attempts.get(receipt.providerPaymentId!)!.amount,500000);
+        if(outcome!=="CONFIRMED") await prisma.reservation.update({where:{id:row.id},data:outcome==="CANCELLED"?{status:"CANCELLED"}:{holdUntil:new Date(0)}});
+        approve(receipt.providerPaymentId!);
+        await verify(receipt.providerPaymentId!);
+        await verify(receipt.providerPaymentId!);
+        const saved=await prisma.reservation.findUniqueOrThrow({where:{id:row.id}});
+        assert.equal(saved.status,outcome);
+        assert.equal(saved.paymentReview,outcome!=="CONFIRMED");
+        if(outcome==="CONFIRMED")continue;
+        const input={restaurantId,reservationId:row.id,actorUserId:owner.id,orderNumber:null,reference:"TEST-"+row.id};
+        const results=await Promise.allSettled([settleDeposit(input),settleDeposit(input)]);
+        assert.equal(results.filter(r=>r.status==="fulfilled").length,1);
+        await verify(receipt.providerPaymentId!);
+        assert.equal((await prisma.payment.findUniqueOrThrow({where:{id:receipt.id}})).status,"REFUNDED");
+        assert.equal((await prisma.reservation.findUniqueOrThrow({where:{id:row.id}})).paymentReview,false);
+      }
+    });
+
     await t.test("checkout reserves once, stays outside staff queues, and enters once after a verified return", async () => {
       const { item, resource } = await stockItem("timely");
       const key = randomUUID();

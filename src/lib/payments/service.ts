@@ -1,3 +1,4 @@
+import { effectiveEnd, planEntitlementWhere } from "@/lib/subscriptions";
 import { revalidatePath } from "next/cache";
 import { randomUUID } from "node:crypto";
 import { BillingInterval, Prisma, type OrderPaymentReviewReason, type OrderStatus, type WalletPurchaseKind } from "@prisma/client";
@@ -476,6 +477,7 @@ export async function startSubscriptionPayment(input: {
         );
       }
 
+      if (plan.priceInCents === 0) throw new PaymentProviderError("Use free activation.", "FREE_PLAN");
       toZarinpalAmount(plan.priceInCents, plan.currency);
 
       let existing = await transaction.payment.findFirst({
@@ -777,15 +779,13 @@ export async function verifyAndFinalizePayment(authority: string, options: { con
           where: {
             id: { not: current.subscription.id },
             restaurantId: current.restaurantId,
-            status: { in: ["TRIALING", "ACTIVE", "PAST_DUE"] },
+            ...planEntitlementWhere(now),
+            plan: { priceInCents: { gt: 0 } },
           },
           orderBy: { currentPeriodEnd: "desc" },
-          select: { currentPeriodEnd: true },
+          select: { currentPeriodEnd: true,trialEndsAt:true,status:true },
         });
-        const baseDate =
-          activeSubscription && activeSubscription.currentPeriodEnd > now
-            ? activeSubscription.currentPeriodEnd
-            : now;
+        const baseDate = activeSubscription ? effectiveEnd(activeSubscription) : now;
 
         await transaction.subscription.updateMany({
           where: {

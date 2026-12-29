@@ -1,5 +1,6 @@
 "use server";
 
+import {registrationChannel} from "@/lib/settled-sales";
 import { createHmac, randomInt } from "node:crypto";
 import { compare, hash } from "bcryptjs";
 import { AuthError } from "next-auth";
@@ -109,7 +110,7 @@ export async function hasPendingRegistration() {
 export async function cancelPendingRegistration() {
   const jar = await cookies();
   const token = jar.get(registrationCookie)?.value;
-  jar.delete(registrationCookie);
+  jar.delete(registrationCookie); jar.delete("servila-entry");
   if (token && opaqueTokenPattern.test(token)) {
     await prisma.registrationChallenge.deleteMany({ where: { tokenHash: hashOpaqueToken(token) } });
   }
@@ -133,10 +134,11 @@ export async function register(_previousState: AuthActionState, formData: FormDa
     const previous = jar.get(registrationCookie)?.value;
     if (previous && opaqueTokenPattern.test(previous)) {
       await prisma.registrationChallenge.deleteMany({ where: { tokenHash: hashOpaqueToken(previous) } });
-      jar.delete(registrationCookie);
+      jar.delete(registrationCookie); jar.delete("servila-entry");
     }
     const token = newOpaqueToken();
     const expiresAt = new Date(Date.now() + registrationLifetimeMs);
+    jar.set("servila-entry",registrationChannel(formData.get("source")),{httpOnly:true,sameSite:"strict",secure:process.env.NODE_ENV==="production",expires:expiresAt,path:"/"});
     jar.set(registrationCookie, token, {
       expires: expiresAt, httpOnly: true, secure: process.env.NODE_ENV === "production", sameSite: "strict", path: "/",
     });
@@ -198,7 +200,7 @@ export async function verifyRegistration(_previousState: AuthActionState, formDa
       await createDefaultRestaurantSubscription(tx, restaurant.id, "signup");
       await tx.auditLog.create({ data: {
         actorUserId: user.id, action: "restaurant.created", entityType: "Restaurant", entityId: restaurant.id,
-        restaurantId: restaurant.id, metadata: { source: "registration", slug: restaurant.slug },
+        restaurantId: restaurant.id, metadata: { source: "registration", channel:registrationChannel(jar.get("servila-entry")?.value), slug: restaurant.slug },
       } });
       await tx.notification.create({ data: {
         roleTarget: "SUPER_ADMIN", title: "New restaurant created",
@@ -209,7 +211,7 @@ export async function verifyRegistration(_previousState: AuthActionState, formDa
     });
 
     if (!created) return invalidCode;
-    jar.delete(registrationCookie);
+    jar.delete(registrationCookie); jar.delete("servila-entry");
   } catch (error) {
     if (error && typeof error === "object" && "code" in error && error.code === "P2002") {
       return failed("ثبت‌نام هم‌زمان دیگری انجام شد. دوباره کد را وارد کنید.", "REGISTRATION_RETRY");

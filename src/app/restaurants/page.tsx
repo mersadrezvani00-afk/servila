@@ -54,7 +54,7 @@ export default async function RestaurantsDirectoryPage({ searchParams }: {
             </div>
           </div>
         </li>)}
-      </ul> : <div className="rounded-xl border p-5 text-sm text-muted-foreground">مجموعه‌ای برای این جست‌وجو پیدا نشد. {q || type ? <Link href="/restaurants" className="text-primary underline">نمایش همهٔ مجموعه‌ها</Link> : null}</div>}
+      </ul> : <div className="rounded-xl border p-5 text-sm text-muted-foreground">مجموعه‌ای برای این جست‌وجو پیدا نشد. {q || type ? <Link href="/restaurants" className="text-primary underline">نمایش همهٔ مجموعه‌ها</Link> : <Link href="/?demo=menu" className="text-primary underline">دیدن منوی نمونه و ثبت سفارش نمایشی</Link>}</div>}
       <nav className="flex gap-4" aria-label="صفحه‌های فهرست">
         {page > 1 ? <Link href={pageLink(page - 1)} className="inline-flex min-h-11 items-center text-primary underline">صفحهٔ قبل</Link> : null}
         {listings.length > 24 && page < 500 ? <Link href={pageLink(page + 1)} className="inline-flex min-h-11 items-center text-primary underline">صفحهٔ بعد</Link> : null}

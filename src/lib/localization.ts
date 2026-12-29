@@ -45,6 +45,7 @@ const STATUS_LABELS: Record<string, string> = {
   YEARLY: "سالانه",
   MANUAL: "دستی",
   CASH: "نقدی",
+  DEPOSIT: "بیعانهٔ مصرف‌شده",
   WALLET: "کیف پول",
   CARD: "کارت",
   DINE_IN: "سرو در محل",

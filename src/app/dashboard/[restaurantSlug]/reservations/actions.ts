@@ -1,5 +1,6 @@
 "use server";
 
+import { DepositError, settleDeposit } from "@/lib/deposit-settlement";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { changeReservation, reservationInstant, reservationSettingsSchema } from "@/lib/reservations";
@@ -51,4 +52,15 @@ export async function updateStaffReservation(slug: string, id: string, action: "
   const { restaurant } = await requireStaffFeatureAccess(slug, "tables");
   const changed = await changeReservation(restaurant.id, id, action, true);
   return { success: changed, message: changed ? "وضعیت رزرو به‌روز شد." : "تغییر وضعیت این رزرو ممکن نیست." };
+}
+
+export async function resolveDeposit(slug:string,id:string,mode:"apply"|"refund",form:FormData) {
+  const {restaurant,user}=await requireRestaurantOwner(slug);
+  if (!form.has("confirmed")) return {success:false,message:"تأیید ثبت عملیات الزامی است."};
+  try {
+    await settleDeposit({restaurantId:restaurant.id,actorUserId:user.id,reservationId:id,orderNumber:mode==="apply"?Number(form.get("number")):null,reference:String(form.get("reference")??"")});
+    return {success:true,message:mode==="apply"?"بیعانه از ماندهٔ فاکتور کسر شد.":"برگشت بانکی انجام‌شده در دفتر ثبت شد."};
+  } catch(error) {
+    return {success:false,message:error instanceof DepositError?error.message:"تسویه انجام نشد. شماره و ماندهٔ فاکتور باز صندوق را بررسی کنید."};
+  }
 }

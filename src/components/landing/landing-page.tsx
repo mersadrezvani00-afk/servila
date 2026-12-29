@@ -353,7 +353,10 @@ export function LandingPage({
           <div className={styles.footerBrand}><Brand language="en" /><p>منوی دیجیتال و سفارش‌گیری رستوران</p></div>
           <nav aria-label="پیوندهای پایین صفحه">
             <Link href="/restaurants">رستوران‌ها و کافه‌ها</Link>
-            <a href="#features">امکانات</a>
+            <Link href="/guide">راهنما و تماس</Link>
+            <Link href="/app">اپ کارکنان</Link>
+            <Link href="/privacy">حریم خصوصی</Link>
+            <Link href="/terms">شرایط استفاده</Link>
             <a href="#questions">پرسش‌ها</a>
             <Link href={isAuthenticated ? "/dashboard" : "/sign-in"}>{isAuthenticated ? "پنل مدیریت" : "ورود"}</Link>
           </nav>
@@ -419,7 +422,9 @@ export function LandingPage({
               {orderStage.next ? (
                 <button className={styles.primaryButton} type="button" onClick={() => setDemoOrderStage(stage => Math.min(stage + 1, demoOrderStages.length - 1))}>{orderStage.next}</button>
               ) : (
-                <button className={styles.secondaryButton} type="button" onClick={() => { setCart({}); setDemoOrderStage(0); setDemoView("menu"); }}>شروع دوبارهٔ دمو</button>
+                <><Link className={styles.primaryButton} href={isAuthenticated ? "/dashboard" : "/register?source=demo"}>{startLabel}</Link>
+                <Link href="/guide">راهنمای راه‌اندازی و تماس</Link>
+                <button className={styles.secondaryButton} type="button" onClick={() => { setCart({}); setDemoOrderStage(0); setDemoView("menu"); }}>شروع دوبارهٔ دمو</button></>
               )}
             </section>
           ) : (

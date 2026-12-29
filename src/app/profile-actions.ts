@@ -52,7 +52,7 @@ export async function changeCurrentUserPassword(
     const passwordHash = await hash(parsed.data.newPassword, 12);
     const updated = await prisma.user.updateMany({
       where: { id: user.id, passwordHash: user.passwordHash, sessionVersion: sessionUser.sessionVersion, isActive: true },
-      data: { passwordHash, sessionVersion: { increment: 1 } },
+      data: { passwordHash, resetTokenHash: null, resetExpiresAt: null, resetRequestedAt: null, sessionVersion: { increment: 1 } },
     });
     if (!updated.count) return { success: false, message: "نشست یا رمز عبور تغییر کرده است. دوباره وارد شوید." };
   } catch (error) {

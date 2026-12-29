@@ -35,6 +35,7 @@ export async function cancelOrderWithPayments(tx: Prisma.TransactionClient, inpu
     payments: { where: { restaurantId, status: "SUCCEEDED", amountInCents: { gt: 0 }, provider: { not: "WALLET" } }, select: { id: true } },
   } });
   if (!order) throw new AppError({ code: "NOT_FOUND", module: "order", severity: "LOW", status: 404, message: "سفارش در این رستوران پیدا نشد." });
+  if (await tx.deviceJob.findUnique({where:{pendingOrderId:orderId},select:{id:true}})) throw new AppError({code:"INVALID_TRANSITION",module:"order",severity:"LOW",status:409,message:"نتیجهٔ کارت‌خوان را پیش از لغو تطبیق دهید."});
   const allowed = posReason !== undefined && status === "CANCELLED"
     ? order.status === status || canVoidPosBill(order.status)
     : canTransitionOrderStatus(order.status, status);

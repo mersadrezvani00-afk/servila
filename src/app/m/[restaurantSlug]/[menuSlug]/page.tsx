@@ -1,3 +1,5 @@
+import { selectedForPlan } from "@/lib/free-plan";
+import { selectionIds,planEntitlementWhere } from "@/lib/subscriptions";
 import { createHash } from "node:crypto";
 import Link from "next/link";
 import type { Metadata } from "next";
@@ -42,7 +44,7 @@ type PublicMenuParams = {
 
 type PublicMenuSearch = { table?: string | string[]; skipTable?: string | string[]; lang?: string | string[]; display?: string | string[]; menu?: string | string[]; src?: string | string[]; kiosk?: string | string[] };
 
-async function getPublicMenu(restaurantSlug: string): Promise<PublicRestaurantMenu | null> {
+async function getPublicMenu(restaurantSlug: string): Promise<(PublicRestaurantMenu & { selectedTables: string[] | null }) | null> {
   const [platformSetting, restaurant] = await Promise.all([
     prisma.platformSetting.findUnique({
       where: { key: "platform" },
@@ -62,6 +64,7 @@ async function getPublicMenu(restaurantSlug: string): Promise<PublicRestaurantMe
         description: true,
         logoUrl: true,
         coverUrl: true,
+        subscriptions: { where: planEntitlementWhere(), orderBy: {createdAt:"desc"}, take:1, select:{ selection:true,plan:{select:{maxMenuItems:true}} } },
         reservationSettings: true,
         reservationEvents: { where: { published: true, closesAt: { gt: new Date() } }, select: { id: true }, take: 1 },
         menuMedia: { where: { itemId: null, kind: "VIDEO" }, select: { id: true }, take: 1 },
@@ -135,6 +138,13 @@ async function getPublicMenu(restaurantSlug: string): Promise<PublicRestaurantMe
   ]);
 
   if (!publicMenuEnabled(platformSetting) || !restaurant) return null;
+  const accessPlan = restaurant.subscriptions[0];
+  if (accessPlan?.selection) {
+    const projected = selectedForPlan(restaurant.categories.flatMap(row=>row.menuItems),accessPlan.selection,"items",accessPlan.plan.maxMenuItems);
+    const allowed = new Set(projected.map(item=>item.id));
+    for (const category of restaurant.categories) category.menuItems = category.menuItems.filter(item=>allowed.has(item.id));
+    restaurant.categories = restaurant.categories.filter(row=>row.menuItems.length);
+  }
   const stockProjection = await inventoryAvailability(restaurant.id, restaurant.timezone, restaurant.currency);
   const operations = restaurantOperations(restaurant.operationsSettings), availability = orderingAvailability(operations, restaurant.timezone);
 
@@ -180,6 +190,7 @@ async function getPublicMenu(restaurantSlug: string): Promise<PublicRestaurantMe
     menuLanguages: languages,
     timezone: restaurant.timezone,
     orderingEnabled,
+    selectedTables:selectionIds(accessPlan?.selection,"tables"),
     orderingUnavailableReason: availability.reason,
     deliveryZones: operations.deliveryZones,
     orderMode: restaurant.orderMode,
@@ -279,9 +290,9 @@ export default async function PublicMenuPage({
 }) {
   const resolvedParams = await params;
   const resolvedSearchParams = await searchParams;
-  const restaurant = await getPublicMenu(resolvedParams.restaurantSlug);
-
-  if (!restaurant) notFound();
+  const loaded = await getPublicMenu(resolvedParams.restaurantSlug);
+  if (!loaded) notFound();
+  const {selectedTables,...restaurant}=loaded;
   if (resolvedSearchParams.kiosk !== undefined) {
     const id = resolvedSearchParams.kiosk;
     if (typeof id !== "string" || !/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(id)) notFound();
@@ -335,7 +346,7 @@ export default async function PublicMenuPage({
   const theme = resolvePublicMenuTheme(restaurant.themeSetting);
   const tableQuery = typeof resolvedSearchParams.table === "string" ? resolvedSearchParams.table : "";
   const tableToken = (resolvedParams.menuSlug === "main" ? tableQuery : resolvedParams.menuSlug).trim();
-  const tableWhere = { restaurantId: restaurant.id, status: "ACTIVE", publicToken: tableToken } satisfies Prisma.TableWhereInput;
+  const tableWhere = { ...(selectedTables?{id:{in:selectedTables}}:{}), restaurantId: restaurant.id, status: "ACTIVE", publicToken: tableToken } satisfies Prisma.TableWhereInput;
   if (restaurant.slug !== resolvedParams.restaurantSlug) {
     const originalTable = tableToken ? await prisma.table.findFirst({ where: tableWhere, select: { publicToken: true } }) : null;
     const path = catalogPath ?? buildPublicOrderPath(restaurant.slug, originalTable?.publicToken);
@@ -431,7 +442,7 @@ export default async function PublicMenuPage({
       {theme.customCss ? <style dangerouslySetInnerHTML={{ __html: theme.customCss }} /> : null}
       <PublicMenuClient
         analyticsQr={resolvedSearchParams.src === "qr"}
-        analyticsTableToken={tableToken && tableToken.length <= 80 ? tableToken : undefined}
+        analyticsTableToken={table?.code}
         checkoutScope={checkoutScope}
         initialLanguage={language}
         key={`${restaurant.id}:${checkoutScope}`}

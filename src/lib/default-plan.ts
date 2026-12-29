@@ -43,7 +43,7 @@ export async function resolveDefaultSubscriptionPlan(
           id: true,
           interval: true,
           slug: true,
-          signupTrialDays: true,
+          priceInCents: true, signupTrialDays: true,
         },
       })
     : null;
@@ -61,7 +61,7 @@ export async function resolveDefaultSubscriptionPlan(
       id: true,
       interval: true,
       slug: true,
-      signupTrialDays: true,
+      priceInCents: true, signupTrialDays: true,
     },
   });
 
@@ -77,7 +77,7 @@ export async function resolveDefaultSubscriptionPlan(
         id: true,
         interval: true,
         slug: true,
-        signupTrialDays: true,
+        priceInCents: true, signupTrialDays: true,
       },
     });
     if (starterPlan) return starterPlan;
@@ -100,7 +100,7 @@ export async function createDefaultRestaurantSubscription(
 
   return prismaClient.subscription.create({
     data: {
-      currentPeriodEnd: trialEndsAt ?? periodEnd(now, plan.interval),
+      currentPeriodEnd: trialEndsAt ?? (plan.priceInCents===0 ? new Date("9999-01-01T00:00:00Z") : periodEnd(now, plan.interval)),
       currentPeriodStart: now,
       planId: plan.id,
       restaurantId,

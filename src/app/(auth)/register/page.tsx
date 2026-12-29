@@ -5,7 +5,7 @@ import { AuthForm } from "@/components/auth/auth-form";
 import { getUserLandingPath } from "@/lib/auth-routing";
 import { hasPendingRegistration } from "../actions";
 
-export default async function RegisterPage() {
+export default async function RegisterPage({searchParams}:{searchParams:Promise<{source?:string}>}) {
   const session = await auth();
   if (session?.user?.id) {
     redirect(await getUserLandingPath(session.user.id, session.user.role));
@@ -24,7 +24,7 @@ export default async function RegisterPage() {
           پس از وارد کردن اطلاعات، ایمیل خود را تأیید کنید.
         </p>
       </div>
-      <AuthForm mode="register" initialVerification={await hasPendingRegistration()} />
+      <AuthForm mode="register" source={(await searchParams).source} initialVerification={await hasPendingRegistration()} />
     </section>
   );
 }

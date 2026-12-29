@@ -1,3 +1,4 @@
+import { planEntitlementWhere } from "@/lib/subscriptions";
 import "server-only";
 
 import { randomUUID } from "node:crypto";
@@ -53,7 +54,7 @@ export async function storeUpload(restaurantId: string | null, image: Buffer) {
     await prisma.$transaction(async (tx) => {
       await tx.$queryRaw`SELECT 1 FROM (SELECT pg_advisory_xact_lock(hashtextextended('servila:image-storage', 0))) AS upload_lock`;
       const subscription = restaurantId ? await tx.subscription.findFirst({
-        where: { restaurantId, status: { in: ["ACTIVE", "TRIALING", "PAST_DUE"] } },
+        where: { restaurantId, ...planEntitlementWhere() },
         orderBy: { createdAt: "desc" }, select: { plan: { select: { maxImages: true } } },
       }) : null;
       const maxFiles = Math.min(subscription?.plan.maxImages ?? 500, 500);

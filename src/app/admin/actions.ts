@@ -589,7 +589,7 @@ async function saveUserAction(formData: FormData) {
         data: {
           ...payload,
           ...(revoke ? { sessionVersion: { increment: 1 } } : {}),
-          ...(previous.email !== data.email ? { emailVerified: null } : {}),
+          ...(previous.email !== data.email ? { emailVerified: null, resetTokenHash: null, resetExpiresAt: null, resetRequestedAt: null } : {}),
         },
       });
     } catch (error) {

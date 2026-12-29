@@ -1,3 +1,4 @@
+import { paymentDescription, paymentPurpose } from "@/lib/payments/purpose";
 import type { PaymentStatus, Prisma } from "@prisma/client";
 import {
   AlertTriangle,
@@ -123,6 +124,7 @@ async function RestaurantPaymentsContent({
     skip: (page - 1) * pageSize,
     take: pageSize,
     include: {
+      walletPurchase: {select:{kind:true}},
       order: { select: { orderNumber: true } },
       subscription: {
         select: { plan: { select: { name: true } } },
@@ -237,14 +239,11 @@ async function RestaurantPaymentsContent({
                             ) : (
                               <CreditCard className="size-4 text-primary" />
                             )}
-                            {payment.orderId ? "سفارش" : "اشتراک"}
+                            {paymentPurpose(payment)}
                           </span>
                         </td>
                         <td className="px-4 py-4 text-muted-foreground">
-                          {payment.order
-                            ? `سفارش #${payment.order.orderNumber}`
-                            : payment.subscription?.plan.name ??
-                              "پرداخت اشتراک"}
+                          {paymentDescription(payment)}
                         </td>
                         <td className="px-4 py-4 font-medium">
                           {formatMoneyFromMinorUnits(payment.amountInCents, {

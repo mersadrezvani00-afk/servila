@@ -106,7 +106,8 @@ export default async function RestaurantOverviewPage({ params }: { params: Promi
       title="داشبورد رستوران"
     >
       {followupItems.length ? (
-        <DashboardDetails id="restaurant-followups" title="همهٔ موارد پیگیری">
+        <DashboardDetails id="restaurant-followups" title="پیگیری امروز">
+          {followupItems.every(item=>item.count===0) && <p className="py-4 text-sm text-muted-foreground">موردی برای پیگیری وجود ندارد.</p>}
           <ul className="divide-y">
             {followupItems.map(({ label, detail, href, count: value, icon: Icon }) => (
               <li key={href}>

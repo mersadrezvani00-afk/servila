@@ -1,3 +1,5 @@
+import Link from "next/link";
+import {DeviceOverview} from "./devices/overview";
 import { FeatureGate } from "@/components/dashboard/feature-gate";
 import { prisma } from "@/lib/prisma";
 import { assertStaffPermission } from "@/lib/staff-permissions";
@@ -28,6 +30,8 @@ export default async function RestaurantPosPage({
       restaurantId={access.restaurant.id}
       restaurantSlug={restaurantSlug}
     >
+      {access.role==="RESTAURANT_OWNER" && <Link className="inline-block py-2 text-sm text-primary underline" href={"/dashboard/"+restaurantSlug+"/pos/import"}>ورود سفارش بیرون‌بر از فایل</Link>}
+      {!access.isSuperAdmin && rights.payments && access.role !== "KITCHEN_STAFF" && <DeviceOverview key={access.restaurant.id} slug={restaurantSlug}/>}
       <RestaurantPosContent
         canHandlePayments={rights.payments && access.role !== "KITCHEN_STAFF"}
         restaurantId={access.restaurant.id}

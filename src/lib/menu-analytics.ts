@@ -1,3 +1,4 @@
+import {settledSale} from "./settled-sales";
 import "server-only";
 import { createHash } from "node:crypto";
 import { Prisma, type MenuVisitSource } from "@prisma/client";
@@ -52,16 +53,16 @@ export function activeMenuVisit(db: Prisma.TransactionClient, id: string | null,
 }
 
 export async function restaurantMenuFunnel(restaurantId: string, from: string, until: string, source?: MenuVisitSource) {
-  return prisma.$queryRaw<{ source: MenuVisitSource; visits: number; itemViews: number; checkouts: number; converted: number; orders: number }[]>`
+  return prisma.$queryRaw<{ source: MenuVisitSource; visits: number; itemViews: number; checkouts: number; converted: number; orders: number; sales:number }[]>`
     SELECT v.source,
       count(*)::integer AS visits,
       coalesce(sum((SELECT count(*) FROM "MenuItemView" i WHERE i."visitId" = v.id)), 0)::integer AS "itemViews",
       count(v."checkoutAt")::integer AS checkouts,
       count(*) FILTER (WHERE counts.orders > 0)::integer AS converted,
-      coalesce(sum(counts.orders), 0)::integer AS orders
+      coalesce(sum(counts.orders), 0)::integer AS orders, coalesce(sum(counts.sales),0)::integer AS sales
     FROM "MenuVisit" v
     CROSS JOIN LATERAL (
-      SELECT count(*) AS orders FROM orders o WHERE o."menuVisitId" = v.id AND o."restaurantId" = v."restaurantId"
+      SELECT count(*) AS orders,count(*) FILTER (WHERE ${settledSale}) AS sales FROM orders o WHERE o."menuVisitId" = v.id AND o."restaurantId" = v."restaurantId"
         AND o.status NOT IN ('AWAITING_PAYMENT', 'DRAFT') AND o."onlinePaymentExpiredAt" IS NULL
     ) counts
     WHERE v."restaurantId" = ${restaurantId} AND v."dayKey" >= ${from} AND v."dayKey" <= ${until}

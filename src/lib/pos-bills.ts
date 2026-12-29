@@ -11,10 +11,12 @@ import { cancelOrderWithPayments } from "./order-cancellation";
 import { orderCurrencyNeedsReview, posReceiptRefundMethod, refundReviewReason } from "./order-payment-summary";
 
 const rejected = (message: string) => new AppError({ code: "ORD_230", module: "order", message, severity: "LOW", status: 409, retryable: false });
-async function lockedBill(tx: Prisma.TransactionClient, restaurantId: string, id: string) {
+async function lockedBill(tx: Prisma.TransactionClient, restaurantId: string, id: string, terminalJob?: string) {
   await tx.$queryRaw`SELECT id FROM orders WHERE id=${id} AND "restaurantId"=${restaurantId} FOR UPDATE`;
   const order = await tx.order.findFirst({ where: { restaurantId, id }, include: { items: true, payments: { where: { restaurantId } }, billParts: true, restaurant: { select: { currency: true } } } });
   if (!order) throw rejected("صورتحساب صندوق این رستوران پیدا نشد.");
+  const pending = await tx.deviceJob.findUnique({ where: { pendingOrderId: id }, select: { id: true } });
+  if (pending && pending.id !== terminalJob) throw rejected("درخواست کارت‌خوان باز است. ابتدا نتیجه را در تجهیزات صندوق تطبیق دهید.");
   return order;
 }
 
@@ -27,6 +29,22 @@ function assertPosBill(order: LockedBill) {
 function billCurrency(order: LockedBill) {
   if (!order.currency || orderCurrencyNeedsReview(order)) throw rejected("واحد پول صورتحساب نیازمند بررسی است.");
   return order.currency;
+}
+
+export async function terminalBalance(tx: Prisma.TransactionClient, restaurantId: string, id: string, terminalJob?: string) {
+  const order = await lockedBill(tx, restaurantId, id, terminalJob);
+  open(order);
+  const currency = billCurrency(order);
+  const qr = qrCashBill({ ...order, billPartCount: order.billParts.length });
+  if (!qr) assertPosBill(order);
+  const amount = order.totalInCents - received(order.payments);
+  if (order.billParts.length || amount <= 0 || !["IRR", "TOMAN"].includes(currency) ||
+      order.payments.some(p => p.status === "REFUNDED") ||
+      !(qr?.kind === "pending" || order.payments.some(p => p.provider === "MANUAL" && p.status === "PENDING" && p.providerPaymentId === "pos:" + id && p.amountInCents === amount))) {
+    throw rejected("فقط ماندهٔ باز و تقسیم‌نشدهٔ ریالی یا تومانی قابل ارسال است.");
+  }
+  if (qr && !await tx.posShift.findFirst({ where: { restaurantId, status: "OPEN", currency } })) throw rejected("برای دریافت سفارش QR ابتدا شیفت را باز کنید.");
+  return { amount, amountRial: amount * (currency === "TOMAN" ? 10 : 1), orderNumber: order.orderNumber };
 }
 
 export async function lockedPosBill(tx: Prisma.TransactionClient, restaurantId: string, id: string) {

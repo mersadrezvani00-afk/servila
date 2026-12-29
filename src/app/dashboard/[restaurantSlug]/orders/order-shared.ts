@@ -20,6 +20,7 @@ export type DashboardOrderItem = {
   unitPriceInCents: number;
   totalPriceInCents: number;
   itemNameSnapshot: string;
+  menuItem?: { category: { id: string; name: string } } | null;
   itemNotes: string | null;
 };
 

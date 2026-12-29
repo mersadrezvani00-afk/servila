@@ -12,7 +12,8 @@ import { prisma } from "@/lib/prisma";
 import { scopedPaymentWhere } from "@/lib/tenant-scope";
 import { onlineOrderWindowEnded, releaseOnlineOrderHold, withPaymentTransaction } from "@/lib/payments/order-hold";
 
-export const PAYMENT_PENDING_TTL_MINUTES = 15;
+import {PAYMENT_PENDING_TTL_MINUTES} from "./pending-ttl";
+export {PAYMENT_PENDING_TTL_MINUTES};
 export const PAYMENT_RECOVERY_SCAN_INTERVAL_MINUTES = 5;
 
 const pendingTtlMs = PAYMENT_PENDING_TTL_MINUTES * 60_000;
@@ -34,11 +35,13 @@ function traceId() {
 }
 
 export function isPaymentRetryable(payment: {
+  reservationId?: string|null;
+  walletPurchaseId?: string|null;
   failureReason: string | null;
   provider: string;
   status: PaymentStatus;
 }) {
-  if (payment.provider !== "ZARINPAL") return false;
+  if (payment.reservationId || payment.walletPurchaseId || payment.provider !== "ZARINPAL") return false;
   if (
     payment.failureReason?.startsWith("PAYMENT_RECOVERY_RETRY_IN_PROGRESS:") ||
     payment.failureReason?.startsWith("PAYMENT_RECOVERY_RETRIED:")
@@ -196,6 +199,8 @@ export async function retryRestaurantPayment(input: {
     },
     select: {
       failureReason: true,
+      walletPurchaseId:true,
+      reservationId:true,
       id: true,
       order: {
         select: {

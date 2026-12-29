@@ -69,11 +69,15 @@ export default async function AccountingPage({ params, searchParams }: { params:
     </details>
     {book && report ? <>
       <form className="flex flex-wrap items-end gap-3">
-        <label className="grid gap-1 text-sm">ماه دفتر<Input type="month" name="month" required defaultValue={selected} className="min-h-11" /></label>
+        <p className="text-sm text-muted-foreground">بازهٔ دفتر از {range.first} تا {range.last} به وقت {book.timezone} است. گزارش فروش از ماه شمسی استفاده می‌کند.</p>
+        <label className="grid gap-1 text-sm">ماه میلادی دفتر<Input type="month" name="month" required defaultValue={selected} className="min-h-11" /></label>
         <label className="grid gap-1 text-sm">شعبه<select name="branch" className={fieldClass} defaultValue={branch?.id ?? ""}>
           <option value="">همهٔ شعبه‌ها</option>{scope.map(entry => <option value={entry.id} key={entry.id}>{entry.name}</option>)}
         </select></label>
         <Button type="submit" className="min-h-11">نمایش دفتر</Button>
+        <a className="p-2 text-sm text-primary underline" href={base+"/export?month="+selected+"&branch="+(branch?.id??"")}>خروجی CSV اسناد</a>
+        <a className="p-2 text-sm text-primary underline" href={base+"/export?scope=tax&month="+selected+"&branch="+(branch?.id??"")}>خروجی فروش، برگشت و مالیات</a>
+        <p className="text-xs leading-6 text-muted-foreground">برای بازبینی حسابدار، ابتدا اسناد دوره را تولید کنید. فایل از مبالغ ثبت‌شدهٔ دفتر تهیه می‌شود و به سامانهٔ مؤدیان ارسال نمی‌شود.</p>
       </form>
       <section className="space-y-3 rounded-xl border bg-card p-4">
         <h2 className="font-bold">{report.period ? "دوره بسته است" : "دوره باز است"}</h2>

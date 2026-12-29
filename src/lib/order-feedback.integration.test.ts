@@ -385,13 +385,39 @@ test("private order feedback follows actual fulfillment and appears in tenant fo
       const synced = await prisma.order.findUniqueOrThrow({ where: { restaurantId_idempotencyKey: { restaurantId, idempotencyKey: key } }, include: { payments: true } });
       assert.deepEqual(synced.payments.map(payment => [payment.status, payment.provider, payment.amountInCents]), [["SUCCEEDED", "CASH", 100]]);
       assert.equal((await staffRequest("orders/offline-cash", { ...payload, amountInCents: 101 })).status, 409);
+      const keys=Array.from({length:29},()=>randomUUID());
+      for(const idempotencyKey of keys){
+        const replay={...payload,order:{...payload.order,idempotencyKey}};
+        for(let i=0;i<2;i++) assert.equal((await staffRequest("orders/offline-cash",replay)).status,201);
+      }
+      const scope={restaurantId,idempotencyKey:{in:[key,...keys]}};
+      assert.equal(await prisma.order.count({where:scope}),30);
+      assert.equal(await prisma.payment.count({where:{restaurantId,order:scope,provider:"CASH",status:"SUCCEEDED"}}),30);
       const changed = { ...payload, order: { ...payload.order, idempotencyKey: randomUUID(), cart: [{ id: side.id, quantity: 1, expectedUnitPriceInCents: 90 }] } };
       assert.equal((await staffRequest("orders/offline-cash", changed)).status, 409);
     });
 
+    await t.test("authorized takeaway import rejects invalid prices and conflicting replays",async()=>{
+      const {importOrder}=await import("@/app/dashboard/[restaurantSlug]/pos/import/actions");
+      await prisma.restaurant.update({where:{id:restaurantId},data:{takeawayEnabled:true}});
+      const place=(row:string)=>{
+        const f=new FormData();
+        f.set("channel","market");f.set("reference","MKT-123");f.set("confirmed","yes");
+        f.set("csv","slug,quantity,unitPriceMinor\n"+row);
+        return request("/dashboard/"+slug+"/pos/import",ownerCookie,()=>importOrder(slug,f));
+      };
+      assert.equal((await place("side,1,90")).success,false);
+      assert.equal((await place("side,1,100\nside,2,100")).success,false);
+      const first=await place("side,1,100");
+      assert.ok(first.success,first.message);
+      const replay=await place("side,1,100");
+      assert.ok(replay.success,replay.message);
+      assert.equal((await place("side,2,100")).success,false);
+      assert.equal(await prisma.order.count({where:{restaurantId,note:{contains:"MKT-123"}}}),1);
+    });
     await t.test("courier settlement posts the cash receipt and wage once and appends a correction", async () => {
       const ledger = await import("./courier-settlements");
-      const order = await create(50, { status: "COMPLETED", fulfillmentType: "DELIVERY", deliveryStatus: "DELIVERED", courierUserId: ownerId, totalInCents: 45_000 });
+      const order = await create(5000, { status: "COMPLETED", fulfillmentType: "DELIVERY", deliveryStatus: "DELIVERED", courierUserId: ownerId, totalInCents: 45_000 });
       await prisma.payment.create({ data: { restaurantId, orderId: order.id, currency: "TOMAN", amountInCents: 45_000,
         provider: "MANUAL", providerPaymentId: `pos:${order.id}`, status: "PENDING",
       } });

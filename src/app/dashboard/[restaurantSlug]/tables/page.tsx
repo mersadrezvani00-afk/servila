@@ -1,3 +1,4 @@
+import { selectedForPlan } from "@/lib/free-plan";
 import { planEntitlementWhere } from "@/lib/subscriptions";
 import Link from "next/link";
 import { headers } from "next/headers";
@@ -74,6 +75,7 @@ export default async function RestaurantTablesPage({
         orderBy: { createdAt: "desc" },
         take: 1,
         select: {
+          selection:true,
           plan: {
             select: {
               allowTableManagement: true,
@@ -104,7 +106,7 @@ export default async function RestaurantTablesPage({
     );
   }
 
-  const tableLinks = await Promise.all(restaurant.tables.map(async (table) => {
+  const tableLinks = await Promise.all(selectedForPlan(restaurant.tables,restaurant.subscriptions[0]?.selection,"tables",maxTables??null).map(async (table) => {
     const tableUrl = buildPublicOrderUrl(baseUrl, restaurant.slug, table.publicToken);
     return { ...table, tableUrl, qrCodeUrl: canUseQr ? await qrCodeDataUrl(tableUrl) : null };
   }));

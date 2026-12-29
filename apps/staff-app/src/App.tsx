@@ -1,3 +1,4 @@
+import {serviceUnavailable} from "./lib/connectivity";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { BellRing, ChevronLeft, LogOut, RefreshCw, Server, Settings, Table2, Truck, Users, WifiOff, type LucideIcon } from "lucide-react";
 import type { Catalog, RequestItem, Session, Summary, Table, Tab } from "./types";
@@ -67,6 +68,7 @@ export function App() {
     try {
       const me = await api<Omit<Session, "accessToken" | "expiresAt">>(active.server, "me", active);
       if (current.current?.accessToken !== active.accessToken) return;
+      if(sequence.current!==version) return;
       const next = { ...active, ...me };
       saveSession(next, active.server);
       setSession(previous => previous?.accessToken === active.accessToken && (previous.role !== next.role || JSON.stringify(previous.permissions) !== JSON.stringify(next.permissions) || previous.user.name !== next.user.name) ? next : previous);
@@ -79,6 +81,7 @@ export function App() {
         refreshOrders(),
       ]);
       if (sequence.current === version && current.current?.accessToken === active.accessToken) {
+        setOnline(true);
         setData({ catalog, tables: tables.tables, summary, requests: requests.requests }); setError(""); setAwaitingOrder(false);
         const record = { scope: offlineScope(active), catalog, tables: tables.tables, createdAt: new Date().toISOString() };
         setCached(record);
@@ -87,6 +90,12 @@ export function App() {
     } catch (error) {
       if (current.current?.accessToken !== active.accessToken) return;
       if (error instanceof ApiError && (error.status === 401 || error.code === "ROLE_NOT_SUPPORTED")) { expire(active.accessToken); return; }
+      if(sequence.current!==version) return;
+      if(error instanceof ApiError){
+        const unavailable=serviceUnavailable(error.status);
+        setOnline(!unavailable);
+        if(!unavailable) setVerified(false);
+      }
       setError((error as Error).message);
     } finally { if (sequence.current === version) setLoading(false); }
   }, [expire, refreshOrders]);
@@ -96,10 +105,15 @@ export function App() {
 
   useEffect(() => {
     const hashChanged = () => setTab(hashTab());
-    const network = () => { setOnline(navigator.onLine); if (navigator.onLine) void refresh(); };
+    const network = () => { if (navigator.onLine) void refresh(); else setOnline(false); };
     window.addEventListener("hashchange", hashChanged); window.addEventListener("online", network); window.addEventListener("offline", network);
     return () => { window.removeEventListener("hashchange", hashChanged); window.removeEventListener("online", network); window.removeEventListener("offline", network); };
   }, [refresh]);
+  useEffect(()=>{
+    if(!session || (online && connected)) return;
+    const timer=window.setInterval(()=>{if(!loading && navigator.onLine) void refresh()},online?30000:12000);
+    return ()=>window.clearInterval(timer);
+  },[session,online,connected,loading,refresh]);
   useEffect(() => {
     if (verified && !manager && ["menu", "staff", "tables"].includes(tab)) navigate("home");
   }, [manager, verified, tab, navigate]);
@@ -130,7 +144,7 @@ export function App() {
     {workTitle ? <WorkHeader title={workTitle} restaurant={session.restaurant.name} connected={connected} online={online} loading={loading} onRefresh={() => void refresh()} onAccount={() => navigate("more")} /> :
       <header className="app-header"><div className="app-header-inner"><StaffBrand /><div className="restaurant-identity"><strong>{session.restaurant.name}</strong><span>{session.user.name || session.user.email}<i />{manager ? "مدیر رستوران" : "گارسون"}</span></div><button type="button" className={`connection-pill ${connected ? "connected" : ""}`} onClick={() => void refresh()} aria-label="تازه‌سازی اطلاعات سرور"><span className="live-dot" />{connected ? "ارتباط زنده" : online ? "اتصال دوباره" : "آفلاین"}</button><button type="button" className="icon-button refresh-button" aria-label="تازه‌سازی" onClick={() => void refresh()} disabled={loading}><RefreshCw aria-hidden="true" size={20} className={loading ? "spin" : ""} /></button></div></header>}
     <main className={workTitle ? "work-main" : "app-main"}>
-      {!online ? <Alert kind="info"><WifiOff aria-hidden="true" size={19} />شبکه قطع است. با فهرست معتبر صندوق می‌توان دریافت نقدی را روی دستگاه نگه داشت.</Alert> : null}
+      {!online ? <Alert kind="info"><WifiOff aria-hidden="true" size={19} />ارتباط با سرور قطع است. با مجوز معتبر شیفت فقط دریافت نقدی داخل سالن را ثبت کنید. سفارش را به آشپزخانه اطلاع دهید و پس از اتصال، صف را بررسی کنید.</Alert> : null}
       {error ? <Alert>{error}<Button tone="quiet" onClick={() => void refresh()}>تلاش دوباره</Button></Alert> : null}
       {tab === "orders" ? <OfflineCashQueue rows={cash.rows} timezone={timezone} online={online && verified} working={cash.working} onSync={cash.sync} onReturn={cash.markReturned} /> : null}
       {!data || (!verified && online) ? <div className="app-loading" role="status"><span className="loading-circle" /><h1>در حال آماده‌کردن رستوران…</h1><p>{online ? "حساب و آخرین وضعیت سفارش‌ها بررسی می‌شود." : "فهرست قیمت ذخیره‌شده برای این حساب در دسترس نیست."}</p></div> : <>

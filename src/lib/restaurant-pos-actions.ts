@@ -1,5 +1,6 @@
 import "server-only";
 
+import {deviceIdentity} from "./device-jobs";
 import { createHash } from "node:crypto";
 import { revalidatePath } from "next/cache";
 import { Prisma } from "@prisma/client";
@@ -97,6 +98,8 @@ export async function createPosOrder(
   formData: FormData,
   authorizedAccess?: RestaurantAccess,
   offlineCash?: { capturedAt: string; amountInCents: number; currency: string; shiftId: string },
+  channelFingerprint?:string,
+  channelToken?:string,
 ): Promise<ActionResult<CreatePosOrderData>> {
   const parsed = posOrderSchema.safeParse({
     restaurantSlug: readText(formData, "restaurantSlug"),
@@ -134,8 +137,9 @@ export async function createPosOrder(
   if (access.role === "KITCHEN_STAFF" && parsed.data.customerRewardId) return { success: false, message: "شما مجوز استفاده از پاداش مشتری ندارید." };
   const offlineFingerprint = offlineCash
     ? `offline:${createHash("sha256").update(JSON.stringify([access.user.id, parsed.data, offlineCash])).digest("hex")}`
-    : null;
+    : channelFingerprint??null;
   function assertOfflineReplay(prior: string | null) {
+    if(channelFingerprint && prior!==channelFingerprint) throw operationError("این شمارهٔ مرجع قبلاً با اقلام دیگری ثبت شده است.");
     if (offlineFingerprint && prior !== offlineFingerprint) throw operationError("شناسهٔ صندوق آفلاین با اطلاعات دریافت قبلی مطابقت ندارد.");
   }
 
@@ -188,6 +192,10 @@ export async function createPosOrder(
       try {
         createdOrder = await prisma.$transaction(
           async (transaction) => {
+            if(channelToken){
+              const link=await deviceIdentity(transaction,channelToken);
+              if(link.kind!=="CHANNEL"||link.restaurantId!==access.restaurant.id||link.ownerId!==access.user.id||!channelFingerprint?.startsWith("channel:"+link.id+":"))throw operationError("این اتصال معتبر نیست.");
+            }
             const existing = await transaction.order.findUnique({
               where: {
                 restaurantId_idempotencyKey: {
@@ -242,7 +250,7 @@ export async function createPosOrder(
               throw new Error("POS_TABLE_INVALID");
             }
 
-            const { subtotalInCents, orderItems, pricingLines } = await priceModifierOrder(transaction, access.restaurant.id, parsed.data.cart);
+            const { subtotalInCents, orderItems, pricingLines } = await priceModifierOrder(transaction, access.restaurant.id, parsed.data.cart,table?.id);
 
             if (subtotalInCents <= 0) {
               throw new Error("POS_TOTAL_INVALID");
@@ -557,6 +565,8 @@ export async function settlePosPayment(
     await assertRestaurantPlanFeature(prisma, access.restaurant.id, "orders");
     const result = await prisma.$transaction(async (transaction) => {
       await assertStaffPermission(access, "payments", transaction);
+      await transaction.$queryRaw`SELECT id FROM orders WHERE id=${parsed.data.orderId} AND "restaurantId"=${access.restaurant.id} FOR UPDATE`;
+      if(await transaction.deviceJob.findUnique({where:{pendingOrderId:parsed.data.orderId},select:{id:true}}))throw new Error("POS_TERMINAL_PENDING");
       const order = await transaction.order.findFirst({
         where: { id: parsed.data.orderId, restaurantId: access.restaurant.id },
         select: {
@@ -639,6 +649,7 @@ export async function settlePosPayment(
     }
     if (error instanceof Error) {
       const messages: Record<string, string> = {
+        POS_TERMINAL_PENDING: "ابتدا نتیجهٔ کارت‌خوان را در تجهیزات صندوق تطبیق دهید.",
         POS_PAYMENT_NOT_FOUND: "پرداخت POS برای این سفارش پیدا نشد.",
         POS_ORDER_CLOSED: "سفارش لغو یا رد شده قابل تسویه نیست.",
         POS_PAYMENT_NOT_PENDING: "این سفارش دیگر در انتظار پرداخت نیست.",

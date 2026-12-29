@@ -38,7 +38,7 @@ import { getOrderFeedbackReport } from "@/lib/order-feedback-report";
 import { OrderFeedbackReportCard } from "./order-feedback-report";
 
 const periodLabels: Record<AnalyticsPeriod, string> = {
-  month: "ماه",
+  month: "ماه شمسی",
   today: "امروز",
   week: "هفته",
 };
@@ -88,6 +88,7 @@ async function RestaurantAnalyticsContent({
     undefined,
     currency,
   );
+  const date = (d: Date) => d.toLocaleDateString("fa-IR",{ timeZone:analytics.restaurant.timezone });
   const feedback = await getOrderFeedbackReport(restaurantId, analytics.periodRange);
   const money = (value: number) =>
     formatMoneyFromMinorUnits(value, {
@@ -97,6 +98,7 @@ async function RestaurantAnalyticsContent({
 
   return (
     <div className="space-y-8">
+      <p className="text-sm text-muted-foreground">بازهٔ گزارش از {date(analytics.periodRange.gte)} تا {date(new Date(analytics.periodRange.lt.getTime()-1))} · بر اساس تاریخ دریافت و برگشت</p>
       <section className="flex flex-wrap items-start justify-between gap-5">
         <div>
           <div className="flex items-center gap-2 text-sm font-medium text-primary">
@@ -141,7 +143,7 @@ async function RestaurantAnalyticsContent({
         />
         <MetricCard
           icon={Banknote}
-          label="درآمد ماه جاری"
+          label="درآمد ماه شمسی جاری"
           value={money(analytics.revenue.month)}
         />
         <MetricCard
@@ -185,6 +187,9 @@ async function RestaurantAnalyticsContent({
               card={analytics.revenue.card}
               formatValue={money}
               online={analytics.revenue.online}
+              wallet={analytics.revenue.wallet}
+              deposit={analytics.revenue.deposit}
+              movements={analytics.revenue.movements}
               other={analytics.revenue.other}
             />
           </CardContent>
@@ -400,16 +405,16 @@ function RevenueSplit({
   card,
   formatValue,
   online,
-  other,
+  other, wallet, deposit, movements,
 }: {
   cash: number;
   card: number;
   formatValue: (value: number) => string;
   online: number;
-  other: number;
+  other: number; wallet:number; deposit:number; movements:number;
 }) {
-  const total = cash + card + online + other;
-  const percentage = (value: number) => total > 0 ? Math.round((value / total) * 100) : 0;
+  const total = [cash,card,online,other,wallet,deposit].reduce((n,v)=>n+Math.abs(v),0);
+  const percentage = (value: number) => total > 0 ? Math.round((Math.abs(value) / total) * 100) : 0;
 
   return (
     <div className="space-y-6">
@@ -424,7 +429,11 @@ function RevenueSplit({
         />
         <div className="bg-primary/65 transition-[width]" style={{ width: `${total > 0 ? (card / total) * 100 : 0}%` }} />
         <div className="bg-foreground/25 transition-[width]" style={{ width: `${total > 0 ? (other / total) * 100 : 0}%` }} />
+        <div className="h-full bg-emerald-500" style={{width:percentage(wallet)+"%"}} />
+        <div className="h-full bg-sky-500" style={{width:percentage(deposit)+"%"}} />
       </div>
+      <SplitRow icon={ReceiptText} label="کیف پول" percentage={percentage(wallet)} value={formatValue(wallet)} />
+      <SplitRow icon={ReceiptText} label="بیعانهٔ مصرف‌شده" percentage={percentage(deposit)} value={formatValue(deposit)} />
       <SplitRow
         icon={CreditCard}
         label="پرداخت آنلاین"
@@ -438,8 +447,8 @@ function RevenueSplit({
         value={formatValue(cash)}
       />
       <SplitRow icon={CreditCard} label="کارتخوان حضوری" percentage={percentage(card)} value={formatValue(card)} />
-      {other > 0 ? <SplitRow icon={ReceiptText} label="سایر" percentage={percentage(other)} value={formatValue(other)} /> : null}
-      {total === 0 ? (
+      {other !== 0 ? <SplitRow icon={ReceiptText} label="سایر" percentage={percentage(other)} value={formatValue(other)} /> : null}
+      {movements === 0 ? (
         <p className="rounded-xl border border-dashed p-4 text-center text-sm text-muted-foreground">
           پرداخت موفقی در این بازه ثبت نشده است.
         </p>
@@ -467,7 +476,7 @@ function SplitRow({
         </span>
         <div>
           <p className="text-sm font-medium">{label}</p>
-          <p className="text-xs text-muted-foreground">{percentage}٪ از درآمد</p>
+          <p className="text-xs text-muted-foreground">{percentage}٪ از مجموع قدرمطلق خالص روش‌ها</p>
         </div>
       </div>
       <p className="font-semibold" dir="auto">

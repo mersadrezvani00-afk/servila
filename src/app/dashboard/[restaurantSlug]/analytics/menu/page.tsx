@@ -32,8 +32,8 @@ async function MenuAnalytics({ restaurant, days, source }: {
   const rows = await restaurantMenuFunnel(restaurant.id, from, until, source);
   const totals = rows.reduce((total, row) => ({
     visits: total.visits + row.visits, itemViews: total.itemViews + row.itemViews, checkouts: total.checkouts + row.checkouts,
-    converted: total.converted + row.converted, orders: total.orders + row.orders,
-  }), { visits: 0, itemViews: 0, checkouts: 0, converted: 0, orders: 0 });
+    converted: total.converted + row.converted, orders: total.orders + row.orders,sales:total.sales+row.sales,
+  }), { visits: 0, itemViews: 0, checkouts: 0, converted: 0, orders: 0,sales:0 });
   const sources = (Object.entries(visitSources) as [MenuVisitSource, string][]).filter(([key]) => !source || key === source);
   const percent = (converted: number, visits: number) => visits ? new Intl.NumberFormat("fa-IR", { style: "percent", maximumFractionDigits: 1 }).format(converted / visits) : "—";
   return (
@@ -57,20 +57,20 @@ async function MenuAnalytics({ restaurant, days, source }: {
       <div className="overflow-x-auto rounded-xl border bg-card">
         <table className="w-full min-w-[40rem] text-start text-sm">
           <thead className="border-b text-muted-foreground">
-            <tr>{["منبع", "بازدید یکتا", "مشاهدهٔ آیتم", "شروع سفارش", "سفارش ثبت‌شده", "نرخ تبدیل"].map(label => <th key={label} scope="col" className="p-3 text-start font-medium">{label}</th>)}</tr>
+            <tr>{["منبع", "بازدید یکتا", "مشاهدهٔ آیتم", "شروع سفارش", "سفارش ثبت‌شده", "فروش تحویل و تسویه‌شده", "نرخ تبدیل"].map(label => <th key={label} scope="col" className="p-3 text-start font-medium">{label}</th>)}</tr>
           </thead>
           <tbody>
             {[...sources.map(([key, label]) => ({ label, values: rows.find(row => row.source === key) })), { label: "جمع", values: totals }].map(({ label, values }) => (
               <tr key={label} className="border-b last:border-0">
                 <th scope="row" className="p-3 text-start">{label}</th>
-                {[values?.visits, values?.itemViews, values?.checkouts, values?.orders].map((value, index) => <td key={index} className="p-3">{formatLocalizedNumber(value ?? 0)}</td>)}
+                {[values?.visits, values?.itemViews, values?.checkouts, values?.orders, values?.sales].map((value, index) => <td key={index} className="p-3">{formatLocalizedNumber(value ?? 0)}</td>)}
                 <td className="p-3">{percent(values?.converted ?? 0, values?.visits ?? 0)}</td>
               </tr>
             ))}
           </tbody>
         </table>
       </div>
-      <p className="text-sm leading-7 text-muted-foreground">هر مرورگر برای هر منبع در هر روز یک بازدید محسوب می‌شود. هر آیتم یک بار در همان بازدید و پس از دیده‌شدن دست‌کم نصف کارت شمرده می‌شود. شروع سفارش یعنی قرار گرفتن آیتم در سبد. نرخ تبدیل سهم بازدیدهایی است که دست‌کم یک سفارش ثبت‌شده دارند. سفارش آنلاین پس از تأیید پرداخت به حساب می‌آید.</p>
+      <p className="text-sm leading-7 text-muted-foreground">هر مرورگر برای هر منبع در هر روز یک بازدید محسوب می‌شود. هر آیتم یک بار در همان بازدید و پس از دیده‌شدن دست‌کم نصف کارت شمرده می‌شود. شروع سفارش یعنی قرار گرفتن آیتم در سبد. ستون فروش فقط سفارش تحویل‌شده با مبلغ مثبت و تسویهٔ کامل به ارز فاکتور را می‌شمارد. نرخ تبدیل سهم بازدیدهایی است که دست‌کم یک سفارش ثبت‌شده دارند. سفارش آنلاین پس از تأیید پرداخت به حساب می‌آید.</p>
     </div>
   );
 }

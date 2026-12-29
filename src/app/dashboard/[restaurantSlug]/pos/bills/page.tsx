@@ -1,4 +1,5 @@
 import Link from "next/link";
+import {DeviceOverview} from "../devices/overview";
 import { randomUUID } from "node:crypto";
 import { FeatureGate } from "@/components/dashboard/feature-gate";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -66,7 +67,9 @@ async function Content({ access, orderId, filter, requestedPage }: { access: Awa
   const billsHref = `/dashboard/${slug}/pos/bills`;
 
   return <div className="space-y-6" dir="rtl"><header className="flex flex-wrap items-center justify-between gap-3"><div><h1 className="text-2xl font-bold">صورتحساب‌های صندوق</h1><p className="mt-2 text-sm text-muted-foreground">دریافت وجه سفارش QR، تسویهٔ مرحله‌ای و تقسیم صورتحساب‌های صندوق.</p></div>{rights.pos ? <Button asChild variant="outline"><Link href={`/dashboard/${slug}/pos`}>بازگشت به صندوق</Link></Button> : null}</header>
+    {!access.isSuperAdmin && access.role !== "KITCHEN_STAFF" && <DeviceOverview key={rid} slug={slug}/>}
     <div className="flex flex-wrap gap-2">
+      {!access.isSuperAdmin&&<Button asChild variant="outline"><Link href={`/dashboard/${slug}/pos/devices`}>تجهیزات صندوق</Link></Button>}
       <Button asChild variant={filter === "all" ? "default" : "outline"}><Link aria-current={filter === "all" ? "page" : undefined} href={billsHref}>همهٔ صورتحساب‌ها</Link></Button>
       <Button asChild variant={filter === "open" ? "default" : "outline"}><Link aria-current={filter === "open" ? "page" : undefined} href={`${billsHref}?open=1`}>دریافت‌های باز</Link></Button>
       <Button asChild variant={filter === "review" ? "default" : "outline"}><Link aria-current={filter === "review" ? "page" : undefined} href={`${billsHref}?review=1`}>پیگیری برگشت وجه</Link></Button>
@@ -100,6 +103,7 @@ async function Content({ access, orderId, filter, requestedPage }: { access: Awa
       };
       return <Card key={`${order.id}:${order.updatedAt.toISOString()}:${order.payments.map(payment => `${payment.id}:${payment.status}`).join(":")}`}><CardHeader><CardTitle className="flex flex-wrap justify-between gap-2"><span>سفارش #{order.orderNumber.toLocaleString("fa-IR")} {order.table ? `— ${order.table.name}` : ""}</span><span className="text-sm text-muted-foreground">{formatDisplayLabel(order.status)}</span></CardTitle><p className="text-xs text-muted-foreground">{qr ? "سفارش QR · پرداخت در محل · " : ""}{date(order.createdAt)}</p></CardHeader><CardContent className="space-y-4">
         <OrderReceiptTotals receipt={receipt} locale={restaurant.locale} />
+        {!access.isSuperAdmin&&<Button asChild variant="outline"><Link href={`/dashboard/${slug}/pos/devices?order=${order.id}`}>چاپگر و کارت‌خوان</Link></Button>}
         <PrintOrderButton order={printOrder} restaurant={restaurant} template="receipt" label="چاپ رسید"
           trackingHref={open ? orderTrackingHref({ id: rid, slug }, order) : null} />
         {pendingAmounts || closed ? <p className="text-sm text-muted-foreground">{pendingAmounts ? `نیازمند برگشت وجه · ${pendingAmounts}` : "صورتحساب بسته شده"}</p> : null}

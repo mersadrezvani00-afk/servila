@@ -1,3 +1,4 @@
+import { planEntitlementWhere } from "@/lib/subscriptions";
 import "server-only";
 
 import { unstable_noStore as noStore } from "next/cache";
@@ -35,8 +36,7 @@ export async function getSMSGlobalState(
         },
         subscriptions: {
           where: {
-            currentPeriodEnd: { gt: now },
-            status: { in: ["ACTIVE", "TRIALING"] },
+            ...planEntitlementWhere(now),
           },
           orderBy: { currentPeriodEnd: "desc" },
           take: 1,

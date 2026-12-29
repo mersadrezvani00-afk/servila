@@ -115,6 +115,7 @@ async function RestaurantMenuContent({
             <Button asChild variant="outline"><Link href={`/dashboard/${restaurant.slug}/menu/banners`}>بنرهای منو</Link></Button>
             <Button asChild variant="outline"><Link href={`/dashboard/${restaurant.slug}/menu/catalogs`}>منوهای مجموعه</Link></Button>
             <Button asChild variant="outline"><Link href={`/dashboard/${restaurant.slug}/menu/price-command`}>فرمان تغییر قیمت</Link></Button>
+            {canTranslate&&<Button asChild variant="outline"><Link href={"/dashboard/"+restaurant.slug+"/menu/branches"}>منوی شعب</Link></Button>}
             {canTranslate ? <Button asChild variant="outline"><Link href={`/dashboard/${restaurant.slug}/menu/reviews`}>نظرهای مشتریان</Link></Button> : null}
             {canTranslate ? <Button asChild variant="outline"><Link href={`/dashboard/${restaurant.slug}/menu/gallery`}>گالری مشتریان</Link></Button> : null}
             {canTranslate ? <Button asChild variant="outline"><Link href={`/dashboard/${restaurant.slug}/menu/translations`}>ترجمهٔ منو</Link></Button> : null}

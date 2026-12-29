@@ -1,3 +1,4 @@
+import { paymentDescription, paymentPurpose } from "@/lib/payments/purpose";
 import Link from "next/link";
 import { CreditCard, ReceiptText, RefreshCw } from "lucide-react";
 
@@ -18,6 +19,7 @@ import {
 import { prisma } from "@/lib/prisma";
 import {
   getRemainingDays,
+  effectiveEnd,
   getSubscriptionDisplayStatus,
   isSubscriptionActive,
 } from "@/lib/subscriptions";
@@ -40,7 +42,6 @@ export default async function RestaurantBillingPage({
     prisma.subscription.findMany({
       where: { restaurantId: access.restaurant.id },
       orderBy: { createdAt: "desc" },
-      take: 10,
       include: {
         plan: true,
         payments: {
@@ -55,6 +56,7 @@ export default async function RestaurantBillingPage({
       orderBy: { createdAt: "desc" },
       take: 100,
       include: {
+        walletPurchase: {select:{kind:true}},
         order: { select: { orderNumber: true } },
         subscription: {
           select: { plan: { select: { name: true } } },
@@ -67,10 +69,10 @@ export default async function RestaurantBillingPage({
   const pending =
     subscriptions.find((item) => item.payments[0]?.status === "PENDING") ??
     null;
-  const current = pending ?? active ?? subscriptions[0] ?? null;
+  const current = active ?? pending ?? subscriptions[0] ?? null;
   const status = current
     ? getSubscriptionDisplayStatus({
-        currentPeriodEnd: current.currentPeriodEnd,
+        ...current,
         paymentStatus: current.payments[0]?.status,
         status: current.status,
       })
@@ -105,14 +107,14 @@ export default async function RestaurantBillingPage({
         <SummaryCard
           label="روزهای باقی‌مانده"
           value={
-            current ? String(getRemainingDays(current.currentPeriodEnd)) : "۰"
+            active?.currentPeriodEnd.getUTCFullYear()===9999 ? "بدون انقضا" : active ? String(getRemainingDays(effectiveEnd(active))) : "۰"
           }
         />
       </section>
 
       {active?.status === "TRIALING" && active.trialEndsAt ? (
         <p className="rounded-xl border bg-card px-4 py-3 text-sm" role="status">
-          پایان دورهٔ آزمایشی · {formatLocalizedDateTime(active.trialEndsAt, { locale: "fa-IR", timeZone: "Asia/Tehran" })}
+          پایان دورهٔ آزمایشی · {formatLocalizedDateTime(effectiveEnd(active), { locale: "fa-IR", timeZone: "Asia/Tehran" })}
         </p>
       ) : null}
 
@@ -154,15 +156,11 @@ export default async function RestaurantBillingPage({
                             ) : (
                               <ReceiptText className="size-4 text-primary" />
                             )}
-                            {subscription ? "اشتراک" : "سفارش"}
+                            {paymentPurpose(payment)}
                           </span>
                         </td>
                         <td className="px-4 py-4 text-muted-foreground">
-                          {subscription
-                            ? payment.subscription?.plan.name ?? "پلن اشتراک"
-                            : payment.order
-                              ? `سفارش #${payment.order.orderNumber}`
-                              : "پرداخت سفارش"}
+                          {paymentDescription(payment)}
                         </td>
                         <td className="px-4 py-4 font-medium">
                           {formatMoneyFromMinorUnits(payment.amountInCents, {
@@ -189,7 +187,7 @@ export default async function RestaurantBillingPage({
               <ReceiptText className="mx-auto size-8 text-muted-foreground" />
               <p className="mt-3 font-medium">تراکنشی ثبت نشده است</p>
               <p className="mt-1 text-sm text-muted-foreground">
-                پرداخت‌های سفارش و اشتراک در این بخش نمایش داده می‌شوند.
+                تراکنش‌ها در این بخش نمایش داده می‌شوند.
               </p>
             </div>
           )}

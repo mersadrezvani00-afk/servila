@@ -84,7 +84,7 @@ const paymentAccount = (provider: string): AccountRole => provider === "CASH" ? 
 async function collectMonth(tx: Prisma.TransactionClient, book: AccountingBook, ids: string[], ownerId: string, month: string) {
   const { window } = accountingRange(month, book.timezone);
   const scope = { restaurantId: { in: ids }, currency: book.currency };
-  const [orders, payments, refunds, moves, walletRefunds] = await Promise.all([
+  const [orders, payments, refunds, moves, walletRefunds, deposits, resolved, documents, corrections, supplierPayments] = await Promise.all([
     tx.order.findMany({ where: { ...scope, OR: [{ fulfilledAt: window }, { fulfilledAt: null, createdAt: window, status: { in: ["READY", "SERVED", "COMPLETED"] } }] },
       select: { id: true, restaurantId: true, totalInCents: true, taxInCents: true, createdAt: true, fulfilledAt: true, status: true, fulfillmentType: true, deliveryStatus: true,
         inventoryAllocations: { where: { status: "DEDUCTED", currency: book.currency }, select: { costInCents: true } },
@@ -102,6 +102,11 @@ async function collectMonth(tx: Prisma.TransactionClient, book: AccountingBook, 
     tx.walletLedger.findMany({ where: { reference: { startsWith: "refund:" }, createdAt: window, wallet: { ...scope } }, select: {
       id: true, reference: true, delta: true, createdAt: true, wallet: { select: { restaurantId: true } },
     } }),
+    tx.payment.findMany({where:{...scope,reservationId:{not:null},paidAt:window,status:{in:["SUCCEEDED","REFUNDED"]}},select:{id:true,restaurantId:true,reservationId:true,paidAt:true,amountInCents:true}}),
+    tx.reservation.findMany({where:{restaurantId:{in:ids},depositResolvedAt:window,payment:{currency:book.currency}},include:{payment:true}}),
+    tx.inventoryMovement.findMany({where:{restaurantId:{in:ids},documentCurrency:book.currency,documentRef:{not:null},createdAt:window}}),
+    tx.courierSettlementAdjustment.findMany({where:{createdAt:window,settlement:scope},include:{settlement:{select:{restaurantId:true}}}}),
+    tx.supplierPayment.findMany({where:{restaurantId:{in:ids},currency:book.currency,createdAt:window}}),
   ]);
   const fulfilledWalletOrders = await tx.order.findMany({
     where: { ...scope, fulfilledAt: { not: null }, id: { in: walletRefunds.map(refund => refund.reference.slice("refund:".length)) } },
@@ -122,7 +127,14 @@ async function collectMonth(tx: Prisma.TransactionClient, book: AccountingBook, 
     add(order.restaurantId, `tax:${order.id}`, "order", order.id, date, "RECEIVABLE", "TAX", BigInt(order.taxInCents), "مالیات فروش سفارش");
     add(order.restaurantId, `stock:${order.id}`, "order", order.id, date, "COGS", "INVENTORY", order.inventoryAllocations.reduce((sum, item) => sum + item.costInCents, zero), "بهای مصرف موجودی سفارش");
   }
+  for (const p of deposits) add(p.restaurantId,"deposit:"+p.id,"deposit",p.reservationId,p.paidAt!,"BANK","CREDIT",BigInt(p.amountInCents),"دریافت بیعانه");
+  for (const r of resolved) {
+    if(!r.payment || r.payment.restaurantId!==r.restaurantId || !r.depositResolvedAt) continue;
+    const refund=r.depositOutcome==="REFUND";
+    add(r.restaurantId,"settle:"+r.id,"deposit",r.id,r.depositResolvedAt,"CREDIT",refund?"BANK":"RECEIVABLE",BigInt(r.payment.amountInCents),refund?"برگشت بیعانه":"کسر بیعانه از فاکتور");
+  }
   for (const payment of payments) {
+    if (payment.provider==="DEPOSIT") continue;
     const wallet = Boolean(payment.walletPurchaseId);
     add(payment.restaurantId, `receipt:${payment.id}`, wallet ? "wallet" : "order", payment.orderId ?? payment.walletPurchaseId,
       payment.paidAt!, paymentAccount(payment.provider), wallet ? "CREDIT" : "RECEIVABLE", BigInt(payment.amountInCents), wallet ? "خرید اعتبار مشتری" : "دریافت وجه سفارش");
@@ -139,6 +151,16 @@ async function collectMonth(tx: Prisma.TransactionClient, book: AccountingBook, 
     if (fulfilledWalletOrderBranches.get(orderId) === refund.wallet.restaurantId) {
       add(refund.wallet.restaurantId, `walletreturn:${refund.id}`, "order", orderId, refund.createdAt, "RETURNS", "RECEIVABLE", BigInt(refund.delta), "برگشت از فروش");
     }
+  }
+  for(const p of supplierPayments) add(p.restaurantId,"supplier:"+p.id,"supplier",p.id,p.createdAt,"CLEARING","BANK",p.amount,"پرداخت به "+p.supplier+" · "+p.invoice+" · "+p.reference);
+  for (const doc of documents){
+    const incoming=doc.kind==="PURCHASE" || doc.kind==="TRANSFER_IN";
+    const contra=doc.kind==="WASTE"?"EXPENSE":"CLEARING";
+    add(doc.restaurantId,"stockdoc:"+doc.id,"inventory",doc.id,doc.createdAt,incoming?"INVENTORY":contra,incoming?contra:"INVENTORY",doc.costAmount??zero,doc.reason);
+  }
+  // The original net cash movement posts against clearing. Reclassify the wage component only.
+  for(const c of corrections){
+    add(c.settlement.restaurantId,"courierwage:"+c.id,"courier",c.id,c.createdAt,c.wageDelta>0?"EXPENSE":"CLEARING",c.wageDelta>0?"CLEARING":"EXPENSE",BigInt(Math.abs(c.wageDelta)),c.reason);
   }
   for (const movement of moves) {
     const contra = movement.reason.startsWith("دستمزد پیک") ? "EXPENSE" : "CLEARING";
@@ -158,6 +180,7 @@ export function postAccountingMonth(ownerId: string, month: string, close: boole
     const { book, branches } = await lockBook(tx, ownerId);
     const prior = await tx.accountingPeriod.findUnique({ where: { bookId_month: { bookId: book.id, month } } });
     if (prior) throw customerError("این دوره بسته شده است. اصلاح را در دورهٔ باز ثبت کنید.", 409);
+    if (close && month >= localClock(new Date(),book.timezone).date.slice(0,7)) throw customerError("بستن دوره فقط پس از پایان ماه دفتر ممکن است.",409);
     if (month !== monthKey.parse(month)) throw customerError("بازهٔ دفتر معتبر نیست.");
     if (await tx.accountingBranch.count({ where: { bookId: book.id } }) !== branches.length) throw customerError("دسترسی یکی از شعبه‌های دفتر تغییر کرده است.", 403);
     const count = await collectMonth(tx, book, branches.map(branch => branch.id), ownerId, month);

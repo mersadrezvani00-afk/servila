@@ -1,3 +1,4 @@
+import {isSubscriptionActive} from "@/lib/subscriptions";
 import Link from "next/link";
 import { ArrowRight, Eye, Save, Trash2 } from "lucide-react";
 
@@ -92,9 +93,7 @@ export default async function AdminRestaurantDetailPage({
     }),
   ]);
 
-  const currentSubscription = restaurant.subscriptions.find((subscription) =>
-    ["TRIALING", "ACTIVE", "PAST_DUE"].includes(subscription.status),
-  ) ?? restaurant.subscriptions[0];
+  const currentSubscription = restaurant.subscriptions.find(isSubscriptionActive);
   const currentPlan = currentSubscription?.plan ?? null;
   const teamMembers = restaurant.users;
   const warnings = getPlanWarnings(restaurant, currentPlan);

@@ -1,3 +1,4 @@
+import { planEntitlementWhere } from "@/lib/subscriptions";
 import "server-only";
 
 import { createHash, createHmac, randomBytes, randomInt, timingSafeEqual } from "node:crypto";
@@ -47,7 +48,7 @@ export async function requireCustomerSession(restaurantId: string) {
 }
 
 export async function assertCustomerSmsQuota(tx: Prisma.TransactionClient, restaurantId: string, now: Date, excludeCampaignDeliveryId?: string) {
-  const subscription = await tx.subscription.findFirst({ where: { restaurantId, currentPeriodEnd: { gt: now }, status: { in: ["ACTIVE", "TRIALING"] } }, orderBy: { currentPeriodEnd: "desc" }, select: { plan: { select: { smsLimitPerMonth: true } } } });
+  const subscription = await tx.subscription.findFirst({ where: { restaurantId, ...planEntitlementWhere(now) }, orderBy: { currentPeriodEnd: "desc" }, select: { plan: { select: { smsLimitPerMonth: true } } } });
   const monthlyLimit = subscription?.plan.smsLimitPerMonth;
   if (monthlyLimit === null || monthlyLimit === undefined) return;
   const parts = new Intl.DateTimeFormat("en-US", { timeZone: "Asia/Tehran", year: "numeric", month: "2-digit" }).formatToParts(now);

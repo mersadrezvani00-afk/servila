@@ -38,9 +38,9 @@ test("owner food declarations survive saving and are delivered independently for
     await prisma.subscription.create({ data: { restaurantId, planId, status: "ACTIVE", currentPeriodStart: new Date(Date.now() - 60_000), currentPeriodEnd: new Date(Date.now() + 60_000) } });
     const category = await prisma.category.create({ data: { restaurantId, name: "غذاهای آزمایشی", slug: "food" } });
     await prisma.menuItem.create({ data: { restaurantId, categoryId: category.id, name: "خوراک بدون اطلاعات", slug: "unknown", priceInCents: 90_000 } });
-    const cookie = await jwt.encode({ secret, salt: "authjs.session-token", token: { id: userId } });
+    const cookie = await jwt.encode({ secret, salt: "mizino.session-token", token: { id: userId } });
     async function request<T>(path: string, operation: () => T | Promise<T>) {
-      const req = new web.NextRequest(`${origin}${path}`, { headers: { host: "127.0.0.1:3101", cookie: `authjs.session-token=${cookie}` } });
+      const req = new web.NextRequest(`${origin}${path}`, { headers: { host: "127.0.0.1:3101", cookie: `mizino.session-token=${cookie}` } });
       const pathname = req.nextUrl.pathname;
       const store = requestRuntime.createRequestStoreForAPI(req, { pathname }, { tags: [], expirationsByCacheKind: new Map() }, undefined, undefined);
       return work.workAsyncStorage.run({ isStaticGeneration: false, page: pathname, route: pathname, incrementalCache: {} } as WorkStore, () => workUnit.workUnitAsyncStorage.run(store, operation));

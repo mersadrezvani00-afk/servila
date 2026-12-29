@@ -1,3 +1,4 @@
+import { planEntitlementWhere } from "@/lib/subscriptions";
 import Link from "next/link";
 import { MessageSquareText, Settings2 } from "lucide-react";
 
@@ -37,8 +38,7 @@ export default async function AdminSmsPage() {
         phone: true,
         subscriptions: {
           where: {
-            currentPeriodEnd: { gt: now },
-            status: { in: ["ACTIVE", "TRIALING"] },
+            ...planEntitlementWhere(now),
           },
           orderBy: { currentPeriodEnd: "desc" },
           take: 1,
